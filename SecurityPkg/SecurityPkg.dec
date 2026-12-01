@@ -665,8 +665,12 @@
 
 [PcdsFeatureFlag]
   ## Indicates if the platform requires PK to be self-signed when setting the PK in setup mode.
-  #   TRUE  - Require PK to be self-signed.
-  #   FALSE - Do not require PK to be self-signed.
+  #   TRUE  - Verify PK enrollment using the certificate in the new payload.
+  #   FALSE - Allow PK enrollment without verifying a signature on the update.
+  #           The EFI_VARIABLE_AUTHENTICATION_2 descriptor is still required,
+  #           and the EFI_SIGNATURE_LIST payload is still validated.
+  #   This PCD does not relax authentication in user mode. Custom mode with
+  #   a physically present user retains its existing authentication exemption.
   # @Prompt Require PK to be self-signed
   gEfiMdeModulePkgTokenSpaceGuid.PcdRequireSelfSignedPk|FALSE|BOOLEAN|0x00010027
 

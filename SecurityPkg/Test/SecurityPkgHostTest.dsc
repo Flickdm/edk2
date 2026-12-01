@@ -35,6 +35,10 @@
   #
   # Build SecurityPkg HOST_APPLICATION Tests
   #
+  SecurityPkg/Library/AuthVariableLib/GoogleTest/AuthVariableLibGoogleTest.inf {
+    <LibraryClasses>
+      BaseCryptLib|CryptoPkg/Library/BaseCryptLibNull/BaseCryptLibNull.inf
+  }
   SecurityPkg/Library/SecureBootVariableLib/UnitTest/SecureBootVariableLibUnitTest.inf {
     <LibraryClasses>
       SecureBootVariableLib|SecurityPkg/Library/SecureBootVariableLib/SecureBootVariableLib.inf
