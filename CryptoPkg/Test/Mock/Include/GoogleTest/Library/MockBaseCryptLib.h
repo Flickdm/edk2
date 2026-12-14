@@ -994,12 +994,11 @@ struct MockBaseCryptLib {
     );
 
   MOCK_FUNCTION_DECLARATION (
-    RETURN_STATUS,
+    BOOLEAN,
     X509IsPublicKeySupported,
     (
      IN CONST UINT8  *Cert,
-     IN UINTN        CertSize,
-     OUT BOOLEAN     *Supported
+     IN UINTN        CertSize
     )
     );
 

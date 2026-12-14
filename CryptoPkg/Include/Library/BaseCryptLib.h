@@ -3055,29 +3055,21 @@ X509GetSignatureAlgorithm (
   certificate signature, validity period, trust chain, or key usage. TRUE does
   not guarantee support for every digest or signature scheme using the key;
   callers must still validate the signed data and enforce enrollment policy.
-  An unsupported algorithm may be reported without fully decoding the
-  certificate; this function is not a certificate validation interface.
 
-  @param[in]  Cert       Pointer to the DER-encoded X.509 certificate.
-  @param[in]  CertSize   Size of Cert in bytes.
-  @param[out] Supported TRUE if the provider can initialize verification with
-                        the public key, FALSE otherwise. Set to FALSE on error
-                        when not NULL. Only valid on RETURN_SUCCESS.
+  @param[in]  Cert      Pointer to the DER-encoded X.509 certificate.
+  @param[in]  CertSize  Size of Cert in bytes.
 
-  @retval RETURN_SUCCESS           The query completed; inspect Supported.
-  @retval RETURN_INVALID_PARAMETER Cert or Supported is NULL, CertSize is zero,
-                                   certificate parsing failed, or a decoded
-                                   public key is invalid.
-  @retval RETURN_OUT_OF_RESOURCES  A required allocation failed.
-  @retval RETURN_UNSUPPORTED       The capability query is not implemented.
-  @retval RETURN_ABORTED           The provider encountered an internal error.
+  @retval TRUE   The certificate was parsed and its subject public key supports
+                 signature verification in the active implementation.
+  @retval FALSE  Cert is NULL, CertSize is zero, the certificate cannot be
+                 parsed, or the provider cannot verify with its public key.
+  @retval FALSE  This interface is not supported.
 **/
-RETURN_STATUS
+BOOLEAN
 EFIAPI
 X509IsPublicKeySupported (
   IN CONST UINT8  *Cert,
-  IN UINTN        CertSize,
-  OUT BOOLEAN     *Supported
+  IN UINTN        CertSize
   );
 
 /**

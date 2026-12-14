@@ -3389,34 +3389,20 @@ CryptoServiceX509GetSignatureAlgorithm (
 /**
   Determine whether the provider supports signature verification with a public key.
 
-  @param[in]  Cert       Pointer to the DER-encoded X.509 certificate.
-  @param[in]  CertSize   Size of Cert in bytes.
-  @param[out] Supported Whether the provider can initialize verification.
+  @param[in]  Cert      Pointer to the DER-encoded X.509 certificate.
+  @param[in]  CertSize  Size of Cert in bytes.
 
-  @retval RETURN_SUCCESS           The query completed; inspect Supported.
-  @retval RETURN_INVALID_PARAMETER Invalid input or decoded public key.
-  @retval RETURN_OUT_OF_RESOURCES  A required allocation failed.
-  @retval RETURN_UNSUPPORTED       The capability query is not implemented.
-  @retval RETURN_ABORTED           The provider encountered an internal error.
+  @retval TRUE   The provider supports verification with the public key.
+  @retval FALSE  The input is invalid or verification is not supported.
 **/
-RETURN_STATUS
+BOOLEAN
 EFIAPI
 CryptoServiceX509IsPublicKeySupported (
   IN CONST UINT8  *Cert,
-  IN UINTN        CertSize,
-  OUT BOOLEAN     *Supported
+  IN UINTN        CertSize
   )
 {
-  if (Supported == NULL) {
-    return RETURN_INVALID_PARAMETER;
-  }
-
-  *Supported = FALSE;
-  if ((Cert == NULL) || (CertSize == 0)) {
-    return RETURN_INVALID_PARAMETER;
-  }
-
-  return CALL_BASECRYPTLIB (X509.Services.IsPublicKeySupported, X509IsPublicKeySupported, (Cert, CertSize, Supported), RETURN_UNSUPPORTED);
+  return CALL_BASECRYPTLIB (X509.Services.IsPublicKeySupported, X509IsPublicKeySupported, (Cert, CertSize), FALSE);
 }
 
 /**

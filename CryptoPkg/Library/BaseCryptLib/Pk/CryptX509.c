@@ -15,7 +15,6 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
 #include <crypto/asn1.h>
 #include <openssl/asn1.h>
 #include <openssl/rsa.h>
-#include <openssl/err.h>
 
 /* OID*/
 #define OID_EXT_KEY_USAGE      { 0x55, 0x1D, 0x25 }
@@ -1769,96 +1768,47 @@ _Exit:
   This function does not verify the certificate signature, validity period,
   trust chain, or key usage.
 
-  @param[in]  Cert       Pointer to the DER-encoded X.509 certificate.
-  @param[in]  CertSize   Size of Cert in bytes.
-  @param[out] Supported Whether the provider can initialize verification.
+  @param[in]  Cert      Pointer to the DER-encoded X.509 certificate.
+  @param[in]  CertSize  Size of Cert in bytes.
 
-  @retval RETURN_SUCCESS           The query completed; inspect Supported.
-  @retval RETURN_INVALID_PARAMETER Invalid input or decoded public key.
-  @retval RETURN_OUT_OF_RESOURCES  A required allocation failed.
-  @retval RETURN_UNSUPPORTED       Public-key checking is not implemented.
-  @retval RETURN_ABORTED           The provider encountered an internal error.
+  @retval TRUE   The provider can initialize verification with the public key.
+  @retval FALSE  The input is invalid or verification is not supported.
 **/
-RETURN_STATUS
+BOOLEAN
 EFIAPI
 X509IsPublicKeySupported (
   IN CONST UINT8  *Cert,
-  IN UINTN        CertSize,
-  OUT BOOLEAN     *Supported
+  IN UINTN        CertSize
   )
 {
-  RETURN_STATUS  Status;
-  unsigned long  Error;
-  INT32          Result;
-  EVP_PKEY       *PublicKey;
-  EVP_PKEY_CTX   *KeyContext;
-  EVP_MD_CTX     *VerifyContext;
-  X509           *X509Cert;
+  BOOLEAN       Supported;
+  EVP_PKEY      *PublicKey;
+  EVP_PKEY_CTX  *KeyContext;
+  EVP_MD_CTX    *VerifyContext;
+  X509          *X509Cert;
 
-  if (Supported == NULL) {
-    return RETURN_INVALID_PARAMETER;
-  }
-
-  *Supported = FALSE;
   if ((Cert == NULL) || (CertSize == 0)) {
-    return RETURN_INVALID_PARAMETER;
+    return FALSE;
   }
 
-  PublicKey     = NULL;
-  KeyContext    = NULL;
-  VerifyContext = NULL;
-  X509Cert      = NULL;
-  Status        = RETURN_INVALID_PARAMETER;
-  ERR_clear_error ();
+  X509Cert = NULL;
   if (!X509ConstructCertificate (Cert, CertSize, (UINT8 **)&X509Cert)) {
-    goto Done;
+    return FALSE;
   }
 
-  Status    = RETURN_SUCCESS;
-  PublicKey = X509_get_pubkey (X509Cert);
-  if (PublicKey == NULL) {
-    goto Done;
-  }
-
+  PublicKey     = X509_get_pubkey (X509Cert);
+  KeyContext    = NULL;
   VerifyContext = EVP_MD_CTX_new ();
-  if (VerifyContext == NULL) {
-    Status = RETURN_OUT_OF_RESOURCES;
-    goto Done;
-  }
-
-  if (EVP_DigestVerifyInit (VerifyContext, &KeyContext, NULL, NULL, PublicKey) != 1) {
-    goto Done;
-  }
-
-  Result = EVP_PKEY_public_check (KeyContext);
-  if (Result == 1) {
-    *Supported = TRUE;
-  } else if (Result == 0) {
-    Status = RETURN_INVALID_PARAMETER;
-  } else if (Result == -2) {
-    Status = RETURN_UNSUPPORTED;
-  } else {
-    Status = RETURN_ABORTED;
-  }
-
-Done:
-  // Do not report allocation or internal failures as an unsupported key.
-  while ((Error = ERR_get_error ()) != 0) {
-    if (ERR_GET_REASON (Error) == ERR_R_MALLOC_FAILURE) {
-      Status = RETURN_OUT_OF_RESOURCES;
-    } else if (ERR_FATAL_ERROR (Error) && (Status != RETURN_OUT_OF_RESOURCES)) {
-      Status = RETURN_ABORTED;
-    }
-  }
-
-  if (RETURN_ERROR (Status)) {
-    *Supported = FALSE;
-  }
+  Supported     = (BOOLEAN)(
+                            (PublicKey != NULL) && (VerifyContext != NULL) &&
+                            (EVP_DigestVerifyInit (VerifyContext, &KeyContext, NULL, NULL, PublicKey) == 1) &&
+                            (EVP_PKEY_public_check (KeyContext) == 1)
+                            );
 
   EVP_MD_CTX_free (VerifyContext);
   EVP_PKEY_free (PublicKey);
   X509_free (X509Cert);
-  return Status;
+  return Supported;
 }
 
 /**

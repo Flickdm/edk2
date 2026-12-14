@@ -903,34 +903,20 @@ TestX509IsPublicKeySupportedInvalidInput (
 {
   STATIC CONST UINT8  InvalidCert[] = { 0x30, 0x00 };
   UINTN               Index;
-  BOOLEAN             Supported;
 
-  UT_ASSERT_EQUAL (X509IsPublicKeySupported (mTestCert, sizeof (mTestCert), NULL), RETURN_INVALID_PARAMETER);
-  Supported = TRUE;
-  UT_ASSERT_EQUAL (X509IsPublicKeySupported (NULL, sizeof (mTestCert), &Supported), RETURN_INVALID_PARAMETER);
-  UT_ASSERT_FALSE (Supported);
-  Supported = TRUE;
-  UT_ASSERT_EQUAL (X509IsPublicKeySupported (mTestCert, 0, &Supported), RETURN_INVALID_PARAMETER);
-  UT_ASSERT_FALSE (Supported);
-  Supported = TRUE;
-  UT_ASSERT_EQUAL (X509IsPublicKeySupported (InvalidCert, sizeof (InvalidCert), &Supported), RETURN_INVALID_PARAMETER);
-  UT_ASSERT_FALSE (Supported);
+  UT_ASSERT_FALSE (X509IsPublicKeySupported (NULL, sizeof (mTestCert)));
+  UT_ASSERT_FALSE (X509IsPublicKeySupported (mTestCert, 0));
+  UT_ASSERT_FALSE (X509IsPublicKeySupported (InvalidCert, sizeof (InvalidCert)));
   for (Index = 1; Index < sizeof (mTestCert); Index++) {
-    Supported = TRUE;
-    UT_ASSERT_EQUAL (X509IsPublicKeySupported (mTestCert, Index, &Supported), RETURN_INVALID_PARAMETER);
-    UT_ASSERT_FALSE (Supported);
+    UT_ASSERT_FALSE (X509IsPublicKeySupported (mTestCert, Index));
   }
 
   for (Index = 1; Index < sizeof (mPublicKeyEcCert); Index++) {
-    Supported = TRUE;
-    UT_ASSERT_EQUAL (X509IsPublicKeySupported (mPublicKeyEcCert, Index, &Supported), RETURN_INVALID_PARAMETER);
-    UT_ASSERT_FALSE (Supported);
+    UT_ASSERT_FALSE (X509IsPublicKeySupported (mPublicKeyEcCert, Index));
   }
 
   for (Index = 1; Index < sizeof (mPublicKeyX25519Cert); Index++) {
-    Supported = TRUE;
-    UT_ASSERT_EQUAL (X509IsPublicKeySupported (mPublicKeyX25519Cert, Index, &Supported), RETURN_INVALID_PARAMETER);
-    UT_ASSERT_FALSE (Supported);
+    UT_ASSERT_FALSE (X509IsPublicKeySupported (mPublicKeyX25519Cert, Index));
   }
 
   return UNIT_TEST_PASSED;
@@ -942,15 +928,10 @@ TestX509IsPublicKeySupportedSigningKeys (
   IN UNIT_TEST_CONTEXT  Context
   )
 {
-  BOOLEAN  Supported;
-
-  UT_ASSERT_EQUAL (X509IsPublicKeySupported (mTestCert, sizeof (mTestCert), &Supported), RETURN_SUCCESS);
-  UT_ASSERT_TRUE (Supported);
-  UT_ASSERT_EQUAL (X509IsPublicKeySupported (mTestCaCert, sizeof (mTestCaCert), &Supported), RETURN_SUCCESS);
-  UT_ASSERT_TRUE (Supported);
+  UT_ASSERT_TRUE (X509IsPublicKeySupported (mTestCert, sizeof (mTestCert)));
+  UT_ASSERT_TRUE (X509IsPublicKeySupported (mTestCaCert, sizeof (mTestCaCert)));
   UT_ASSERT_TRUE (X509VerifyCert (mTestCert, sizeof (mTestCert), mTestCaCert, sizeof (mTestCaCert)));
-  UT_ASSERT_EQUAL (X509IsPublicKeySupported (mPublicKeyEcCert, sizeof (mPublicKeyEcCert), &Supported), RETURN_SUCCESS);
-  UT_ASSERT_EQUAL (Supported, mX509EcSupported);
+  UT_ASSERT_EQUAL (X509IsPublicKeySupported (mPublicKeyEcCert, sizeof (mPublicKeyEcCert)), mX509EcSupported);
   return UNIT_TEST_PASSED;
 }
 
@@ -975,10 +956,8 @@ TestX509IsPublicKeySupportedEcVerification (
   UINT8    Hash[SHA256_DIGEST_SIZE];
   BOOLEAN  Valid;
   BOOLEAN  Invalid;
-  BOOLEAN  Supported;
 
-  UT_ASSERT_EQUAL (X509IsPublicKeySupported (mPublicKeyEcCert, sizeof (mPublicKeyEcCert), &Supported), RETURN_SUCCESS);
-  UT_ASSERT_EQUAL (Supported, mX509EcSupported);
+  UT_ASSERT_EQUAL (X509IsPublicKeySupported (mPublicKeyEcCert, sizeof (mPublicKeyEcCert)), mX509EcSupported);
   if (!mX509EcSupported) {
     return UNIT_TEST_PASSED;
   }
@@ -1002,10 +981,7 @@ TestX509IsPublicKeySupportedNonSigningKey (
   IN UNIT_TEST_CONTEXT  Context
   )
 {
-  BOOLEAN  Supported = TRUE;
-
-  UT_ASSERT_EQUAL (X509IsPublicKeySupported (mPublicKeyX25519Cert, sizeof (mPublicKeyX25519Cert), &Supported), RETURN_SUCCESS);
-  UT_ASSERT_FALSE (Supported);
+  UT_ASSERT_FALSE (X509IsPublicKeySupported (mPublicKeyX25519Cert, sizeof (mPublicKeyX25519Cert)));
   return UNIT_TEST_PASSED;
 }
 
@@ -1018,7 +994,6 @@ TestX509IsPublicKeySupportedUnknownAlgorithm (
   STATIC CONST UINT8  X25519Oid[] = { 0x06, 0x03, 0x2b, 0x65, 0x6e };
   UINT8               Cert[sizeof (mPublicKeyX25519Cert)];
   UINTN               Index;
-  BOOLEAN             Supported;
 
   CopyMem (Cert, mPublicKeyX25519Cert, sizeof (Cert));
   for (Index = 0; Index <= sizeof (Cert) - sizeof (X25519Oid); Index++) {
@@ -1029,9 +1004,7 @@ TestX509IsPublicKeySupportedUnknownAlgorithm (
   }
 
   UT_ASSERT_TRUE (Index <= sizeof (Cert) - sizeof (X25519Oid));
-  Supported = TRUE;
-  UT_ASSERT_EQUAL (X509IsPublicKeySupported (Cert, sizeof (Cert), &Supported), RETURN_SUCCESS);
-  UT_ASSERT_FALSE (Supported);
+  UT_ASSERT_FALSE (X509IsPublicKeySupported (Cert, sizeof (Cert)));
   return UNIT_TEST_PASSED;
 }
 
@@ -1045,10 +1018,8 @@ TestX509IsPublicKeySupportedInvalidRsaKey (
   UINT8               Cert[sizeof (mTestCert)];
   UINTN               Index;
   UINTN               Matches;
-  BOOLEAN             Supported;
 
-  UT_ASSERT_EQUAL (X509IsPublicKeySupported (mTestCert, sizeof (mTestCert), &Supported), RETURN_SUCCESS);
-  UT_ASSERT_TRUE (Supported);
+  UT_ASSERT_TRUE (X509IsPublicKeySupported (mTestCert, sizeof (mTestCert)));
   CopyMem (Cert, mTestCert, sizeof (Cert));
   Matches = 0;
   for (Index = 0; Index <= sizeof (Cert) - sizeof (Exponent); Index++) {
@@ -1059,8 +1030,7 @@ TestX509IsPublicKeySupportedInvalidRsaKey (
   }
 
   UT_ASSERT_EQUAL (Matches, 1);
-  UT_ASSERT_EQUAL (X509IsPublicKeySupported (Cert, sizeof (Cert), &Supported), RETURN_INVALID_PARAMETER);
-  UT_ASSERT_FALSE (Supported);
+  UT_ASSERT_FALSE (X509IsPublicKeySupported (Cert, sizeof (Cert)));
   return UNIT_TEST_PASSED;
 }
 
@@ -1070,13 +1040,11 @@ TestX509IsPublicKeySupportedDoesNotVerifySignature (
   IN UNIT_TEST_CONTEXT  Context
   )
 {
-  UINT8    Cert[sizeof (mTestCert)];
-  BOOLEAN  Supported;
+  UINT8  Cert[sizeof (mTestCert)];
 
   CopyMem (Cert, mTestCert, sizeof (Cert));
   Cert[sizeof (Cert) - 1] ^= 1;
-  UT_ASSERT_EQUAL (X509IsPublicKeySupported (Cert, sizeof (Cert), &Supported), RETURN_SUCCESS);
-  UT_ASSERT_TRUE (Supported);
+  UT_ASSERT_TRUE (X509IsPublicKeySupported (Cert, sizeof (Cert)));
   return UNIT_TEST_PASSED;
 }
 

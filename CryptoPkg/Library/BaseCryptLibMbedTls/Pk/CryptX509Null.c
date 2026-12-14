@@ -15,29 +15,16 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
   @param[in]  Cert      Pointer to the DER-encoded X.509 certificate.
   @param[in]  CertSize  Size of Cert in bytes.
 
-  @param[out] Supported Set to FALSE when not NULL.
-
-  @retval RETURN_INVALID_PARAMETER An input parameter is invalid.
-  @retval RETURN_UNSUPPORTED       This interface is not supported.
+  @retval FALSE  This interface is not supported.
 **/
-RETURN_STATUS
+BOOLEAN
 EFIAPI
 X509IsPublicKeySupported (
   IN CONST UINT8  *Cert,
-  IN UINTN        CertSize,
-  OUT BOOLEAN     *Supported
+  IN UINTN        CertSize
   )
 {
-  if (Supported == NULL) {
-    return RETURN_INVALID_PARAMETER;
-  }
-
-  *Supported = FALSE;
-  if ((Cert == NULL) || (CertSize == 0)) {
-    return RETURN_INVALID_PARAMETER;
-  }
-
-  return RETURN_UNSUPPORTED;
+  return FALSE;
 }
 
 /**

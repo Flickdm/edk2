@@ -528,8 +528,6 @@ CheckSignatureListFormat (
   BOOLEAN             IsPk;
   EFI_SIGNATURE_DATA  *CertData;
   UINTN               CertLen;
-  RETURN_STATUS       Status;
-  BOOLEAN             Supported;
 
   if (DataSize == 0) {
     return EFI_SUCCESS;
@@ -593,17 +591,9 @@ CheckSignatureListFormat (
       //
       CertData = (EFI_SIGNATURE_DATA *)((UINT8 *)SigList + sizeof (EFI_SIGNATURE_LIST) + SigList->SignatureHeaderSize);
       CertLen  = SigList->SignatureSize - sizeof (EFI_GUID);
-      if (CertLen > 0) {
-        Status = X509IsPublicKeySupported (CertData->SignatureData, CertLen, &Supported);
-        if (RETURN_ERROR (Status)) {
-          DEBUG ((DEBUG_ERROR, "CheckSignatureListFormat - X509 public key support query failed: %r\n", Status));
-          return Status;
-        }
-
-        if (!Supported) {
-          DEBUG ((DEBUG_ERROR, "CheckSignatureListFormat - X509 public key unsupported\n"));
-          return EFI_INVALID_PARAMETER;
-        }
+      if ((CertLen > 0) && !X509IsPublicKeySupported (CertData->SignatureData, CertLen)) {
+        DEBUG ((DEBUG_ERROR, "CheckSignatureListFormat - X509 public key unsupported\n"));
+        return EFI_INVALID_PARAMETER;
       }
     }
 

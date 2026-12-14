@@ -125,7 +125,7 @@ AUTH_VARIABLE_INFO  X509EnrollmentTest::WrittenVariable;
 UINTN               X509EnrollmentTest::UpdateCount;
 
 TEST_F (X509EnrollmentTest, EmptyX509ListDoesNotQueryPublicKeySupport) {
-  EXPECT_CALL (Crypto, X509IsPublicKeySupported (testing::_, testing::_, testing::_)).Times (0);
+  EXPECT_CALL (Crypto, X509IsPublicKeySupported (testing::_, testing::_)).Times (0);
 
   ASSERT_EQ (Write (), EFI_SUCCESS);
   ASSERT_EQ (UpdateCount, 1u);
@@ -138,9 +138,9 @@ TEST_F (X509EnrollmentTest, NonemptyX509ListRequiresSupportedPublicKey) {
   AddCertificate ();
   EXPECT_CALL (
     Crypto,
-    X509IsPublicKeySupported (Data + OFFSET_OF_AUTHINFO2_CERT_DATA + sizeof (EFI_SIGNATURE_LIST) + sizeof (EFI_GUID), 1, testing::_)
+    X509IsPublicKeySupported (Data + OFFSET_OF_AUTHINFO2_CERT_DATA + sizeof (EFI_SIGNATURE_LIST) + sizeof (EFI_GUID), 1)
     )
-    .WillOnce (testing::DoAll (testing::SetArgPointee<2> (TRUE), testing::Return (RETURN_SUCCESS)));
+    .WillOnce (testing::Return (TRUE));
 
   ASSERT_EQ (Write (), EFI_SUCCESS);
   EXPECT_EQ (UpdateCount, 1u);
@@ -151,34 +151,14 @@ TEST_F (X509EnrollmentTest, NonemptyX509ListWithUnsupportedPublicKeyIsNotStored)
   AddCertificate ();
   EXPECT_CALL (
     Crypto,
-    X509IsPublicKeySupported (Data + OFFSET_OF_AUTHINFO2_CERT_DATA + sizeof (EFI_SIGNATURE_LIST) + sizeof (EFI_GUID), 1, testing::_)
+    X509IsPublicKeySupported (Data + OFFSET_OF_AUTHINFO2_CERT_DATA + sizeof (EFI_SIGNATURE_LIST) + sizeof (EFI_GUID), 1)
     )
     .Times (testing::AtLeast (1))
-    .WillRepeatedly (testing::DoAll (testing::SetArgPointee<2> (FALSE), testing::Return (RETURN_SUCCESS)));
+    .WillRepeatedly (testing::Return (FALSE));
 
   EXPECT_EQ (Write (), EFI_INVALID_PARAMETER);
   EXPECT_EQ (UpdateCount, 0u);
 }
-
-class X509EnrollmentQueryErrorTest : public X509EnrollmentTest,
-  public testing::WithParamInterface<RETURN_STATUS> {
-};
-
-TEST_P (X509EnrollmentQueryErrorTest, QueryErrorIsPropagatedWithoutStoringTheCertificate) {
-  AddCertificate ();
-  EXPECT_CALL (Crypto, X509IsPublicKeySupported (testing::_, testing::_, testing::_))
-    .Times (testing::AtLeast (1))
-    .WillRepeatedly (testing::DoAll (testing::SetArgPointee<2> (TRUE), testing::Return (GetParam ())));
-
-  EXPECT_EQ (Write (), GetParam ());
-  EXPECT_EQ (UpdateCount, 0u);
-}
-
-INSTANTIATE_TEST_SUITE_P (
-  StatusErrors,
-  X509EnrollmentQueryErrorTest,
-  testing::Values (RETURN_INVALID_PARAMETER, RETURN_OUT_OF_RESOURCES, RETURN_UNSUPPORTED, RETURN_ABORTED)
-  );
 
 int
 main (
