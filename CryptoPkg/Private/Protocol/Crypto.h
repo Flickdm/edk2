@@ -2676,17 +2676,22 @@ BOOLEAN
   This function does not verify the certificate signature, validity period,
   trust chain, or key usage.
 
-  @param[in]  Cert      Pointer to the DER-encoded X.509 certificate.
-  @param[in]  CertSize  Size of Cert in bytes.
+  @param[in]  Cert       Pointer to the DER-encoded X.509 certificate.
+  @param[in]  CertSize   Size of Cert in bytes.
+  @param[out] Supported Whether the provider can initialize verification.
 
-  @retval TRUE   The provider supports verification with the public key.
-  @retval FALSE  The input is invalid or verification is not supported.
+  @retval RETURN_SUCCESS           The query completed; inspect Supported.
+  @retval RETURN_INVALID_PARAMETER Invalid input or decoded public key.
+  @retval RETURN_OUT_OF_RESOURCES  A required allocation failed.
+  @retval RETURN_UNSUPPORTED       The capability query is not implemented.
+  @retval RETURN_ABORTED           The provider encountered an internal error.
 **/
 typedef
-BOOLEAN
+RETURN_STATUS
 (EFIAPI *EDKII_CRYPTO_X509_IS_PUBLIC_KEY_SUPPORTED)(
   IN CONST UINT8  *Cert,
-  IN UINTN        CertSize
+  IN UINTN        CertSize,
+  OUT BOOLEAN     *Supported
   );
 
 /**

@@ -1439,21 +1439,24 @@ InternalX509FindExtensionData (
   This function does not verify the certificate signature, validity period,
   trust chain, or key usage.
 
-  @param[in]  Cert      Pointer to the DER-encoded X.509 certificate.
-  @param[in]  CertSize  Size of Cert in bytes.
+  @param[in]  Cert       Pointer to the DER-encoded X.509 certificate.
+  @param[in]  CertSize   Size of Cert in bytes.
+  @param[out] Supported Whether the certificate has a supported RSA public key.
 
-  @retval TRUE   The certificate has a supported RSA public key.
-  @retval FALSE  The input is invalid or verification is not supported.
+  @retval RETURN_SUCCESS           The query completed; inspect Supported.
+  @retval RETURN_INVALID_PARAMETER Invalid input or decoded public key.
+  @retval RETURN_OUT_OF_RESOURCES  A required allocation failed.
 **/
-BOOLEAN
+RETURN_STATUS
 EFIAPI
 X509IsPublicKeySupported (
   IN CONST UINT8  *Cert,
-  IN UINTN        CertSize
+  IN UINTN        CertSize,
+  OUT BOOLEAN     *Supported
   )
 {
   mbedtls_x509_crt  Crt;
-  BOOLEAN           Supported;
+  INT32             Ret;
   UINT8             *Ptr;
   UINT8             *Tbs;
   UINTN             TbsSize;
@@ -1463,22 +1466,27 @@ X509IsPublicKeySupported (
   mbedtls_x509_buf  Algorithm;
   mbedtls_x509_buf  Parameters;
 
+  if (Supported == NULL) {
+    return RETURN_INVALID_PARAMETER;
+  }
+
+  *Supported = FALSE;
   if ((Cert == NULL) || (CertSize == 0) ||
       !X509GetTBSCert (Cert, CertSize, &Tbs, &TbsSize))
   {
-    return FALSE;
+    return RETURN_INVALID_PARAMETER;
   }
 
   Ptr = Tbs;
   End = Tbs + TbsSize;
   if (mbedtls_asn1_get_tag (&Ptr, End, &Length, MBEDTLS_ASN1_CONSTRUCTED | MBEDTLS_ASN1_SEQUENCE) != 0) {
-    return FALSE;
+    return RETURN_INVALID_PARAMETER;
   }
 
   End = Ptr + Length;
   if ((Ptr < End) && (*Ptr == (MBEDTLS_ASN1_CONTEXT_SPECIFIC | MBEDTLS_ASN1_CONSTRUCTED))) {
     if (mbedtls_asn1_get_tag (&Ptr, End, &Length, MBEDTLS_ASN1_CONTEXT_SPECIFIC | MBEDTLS_ASN1_CONSTRUCTED) != 0) {
-      return FALSE;
+      return RETURN_INVALID_PARAMETER;
     }
 
     Ptr += Length;
@@ -1493,33 +1501,46 @@ X509IsPublicKeySupported (
           (Index == 0) ? MBEDTLS_ASN1_INTEGER : (MBEDTLS_ASN1_CONSTRUCTED | MBEDTLS_ASN1_SEQUENCE)
           ) != 0)
     {
-      return FALSE;
+      return RETURN_INVALID_PARAMETER;
     }
 
     Ptr += Length;
   }
 
   if (mbedtls_asn1_get_tag (&Ptr, End, &Length, MBEDTLS_ASN1_CONSTRUCTED | MBEDTLS_ASN1_SEQUENCE) != 0) {
-    return FALSE;
+    return RETURN_INVALID_PARAMETER;
   }
 
   End = Ptr + Length;
   if (mbedtls_asn1_get_alg (&Ptr, End, &Algorithm, &Parameters) != 0) {
-    return FALSE;
+    return RETURN_INVALID_PARAMETER;
   }
 
   // This MbedTlsLib instance links EC stubs; reject non-RSA keys before parsing.
   if ((Algorithm.len != MBEDTLS_OID_SIZE (MBEDTLS_OID_PKCS1_RSA)) ||
       (CompareMem (Algorithm.p, MBEDTLS_OID_PKCS1_RSA, Algorithm.len) != 0))
   {
-    return FALSE;
+    return RETURN_SUCCESS;
   }
 
   mbedtls_x509_crt_init (&Crt);
-  Supported = (BOOLEAN)(mbedtls_x509_crt_parse_der (&Crt, Cert, CertSize) == 0);
-
+  Ret = mbedtls_x509_crt_parse_der (&Crt, Cert, CertSize);
   mbedtls_x509_crt_free (&Crt);
-  return Supported;
+  if (Ret == 0) {
+    *Supported = TRUE;
+    return RETURN_SUCCESS;
+  }
+
+  // MbedTLS combines high-level errors with a seven-bit low-level error.
+  if (((-Ret & ~0x7F) == -MBEDTLS_ERR_X509_ALLOC_FAILED) ||
+      ((-Ret & ~0x7F) == -MBEDTLS_ERR_PK_ALLOC_FAILED) ||
+      ((-Ret & 0x7F) == -MBEDTLS_ERR_ASN1_ALLOC_FAILED) ||
+      ((-Ret & 0x7F) == -MBEDTLS_ERR_MPI_ALLOC_FAILED))
+  {
+    return RETURN_OUT_OF_RESOURCES;
+  }
+
+  return RETURN_INVALID_PARAMETER;
 }
 
 /**
