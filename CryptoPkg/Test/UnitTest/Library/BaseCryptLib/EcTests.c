@@ -178,22 +178,39 @@ TestVerifyEcPreReq (
   return UNIT_TEST_PASSED;
 }
 
+STATIC
+VOID
+FreeCurveObjects (
+  VOID
+  )
+{
+  BigNumFree (BnX, TRUE);
+  BigNumFree (BnY, TRUE);
+  EcPointDeInit (Point1, TRUE);
+  EcPointDeInit (Point2, TRUE);
+  EcPointDeInit (PointRes, TRUE);
+  EcGroupFree (Group);
+  EcFree (Ec1);
+  EcFree (Ec2);
+  BnX      = NULL;
+  BnY      = NULL;
+  Point1   = NULL;
+  Point2   = NULL;
+  PointRes = NULL;
+  Group    = NULL;
+  Ec1      = NULL;
+  Ec2      = NULL;
+}
+
 VOID
 EFIAPI
 TestVerifyEcCleanUp (
   UNIT_TEST_CONTEXT  Context
   )
 {
-  BigNumFree (BnX, TRUE);
-  BigNumFree (BnY, TRUE);
+  FreeCurveObjects ();
   BigNumFree (BnP, TRUE);
   BigNumFree (BnOrder, TRUE);
-  EcGroupFree (Group);
-  EcPointDeInit (Point1, TRUE);
-  EcPointDeInit (Point2, TRUE);
-  EcPointDeInit (PointRes, TRUE);
-  EcFree (Ec1);
-  EcFree (Ec2);
 }
 
 UNIT_TEST_STATUS
@@ -290,6 +307,7 @@ TestVerifyEcBasic (
 
     Status = EcPointEqual (Group, Point2, Point1, NULL);
     UT_ASSERT_TRUE (Status);
+    FreeCurveObjects ();
   }
 
   return UNIT_TEST_PASSED;
@@ -358,6 +376,7 @@ TestVerifyEcDh (
 
     UT_ASSERT_EQUAL (Public1Length, Public2Length);
     UT_ASSERT_MEM_EQUAL (Public1, Public2, Public1Length);
+    FreeCurveObjects ();
   }
 
   return UNIT_TEST_PASSED;
