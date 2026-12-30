@@ -217,6 +217,8 @@ INF  OvmfPkg/VirtioSerialDxe/VirtioSerial.inf
 INF  OvmfPkg/VirtioInputDxe/VirtioInput.inf
 
 !if $(SECURE_BOOT_ENABLE) == TRUE
+  INF  OneCryptoPkg/OneCryptoBin/OneCryptoBinDxe.inf
+  INF  OneCryptoPkg/OneCryptoLoaders/OneCryptoLoaderDxe.inf
   INF  SecurityPkg/VariableAuthenticated/SecureBootConfigDxe/SecureBootConfigDxe.inf
   INF  OvmfPkg/IgvmSecureBootDxe/IgvmSecureBootDxe.inf
 !endif
