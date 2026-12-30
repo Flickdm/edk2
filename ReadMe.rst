@@ -43,6 +43,41 @@ containing the matching OneCryptoBinV2Dxe and OneCryptoLoaderV2Dxe .efi and
 checkout is used. Legacy BaseCryptLib calls still use the platform binding.
 There is no runtime fallback between modes.
 
+Additional DXE consumers
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+The FMP test-key check, SMBIOS change detector and TPM 1.2 DXE hash
+service use AgileCryptLib instead of BaseCryptLib. HDD password
+credentials still hash the same salt followed by the same password bytes;
+only random salt generation uses the legacy API. Secure Boot configuration
+uses AgileCryptLib for image and certificate hashing, retaining the original
+PE byte ranges and original encoded TBSCertificate bytes. Its RSA and X.509
+parsing calls still require BaseCryptLib. No stored digest format changes.
+
+For direct-source builds of those components, put the pinned submodule on
+``PACKAGES_PATH``. Include ``CryptoPkg/AgileCryptDxe.dsc.inc`` inside the
+component's ``<LibraryClasses>`` block when it also links BaseCryptLib
+(including transitive dependencies), or ``CryptoPkg/AgileCryptDxeHashOnly.dsc.inc``
+when it needs only the Agile provider and its C runtime. A platform packaging
+both OneCrypto drivers can set ``AGILE_DXE_USE_ONECRYPTO=TRUE`` to select
+the forwarding client instead. OVMF X64 sets this from the provider selection
+above. The TPM 1.2 driver requires a SHA-1-capable provider.
+
+Not all legacy includes can be replaced:
+
+* Hash2 is a UEFI_DRIVER and TpmShellApp is a UEFI_APPLICATION. SEC/PEI
+  measurement, runtime authenticated variables and SMM also fall outside
+  the DXE provider's supported module types. Shared hash-instance, TPM
+  measurement, FMP authentication and guided-section libraries cannot
+  assume that every caller runs in boot-services DXE.
+* PKCS#7 verification combines signer enumeration, revocation checks
+  and timestamp policy. Its revocation loop currently treats an unavailable
+  hash like an unrecognized database entry. Leave the path intact until
+  provider failures can be distinguished and tested end to end.
+* RNG, raw RSA, SPDM key operations and X.509 field extraction cannot be
+  replaced merely because an Agile slot exists. A matching implemented
+  operation and equivalent error and ownership semantics are required.
+
 Keep stock edk2 first on the package path. To run the image verification
 policy tests against the source provider, then the protocol tests through
 the real v2 producer, loader, and forwarding code::
