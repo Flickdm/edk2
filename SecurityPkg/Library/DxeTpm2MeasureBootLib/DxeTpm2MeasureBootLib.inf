@@ -44,7 +44,6 @@
   MdePkg/MdePkg.dec
   MdeModulePkg/MdeModulePkg.dec
   SecurityPkg/SecurityPkg.dec
-  CryptoPkg/CryptoPkg.dec
 
 [LibraryClasses]
   BaseMemoryLib
@@ -53,7 +52,6 @@
   MemoryAllocationLib
   DevicePathLib
   UefiBootServicesTableLib
-  BaseCryptLib
   PeCoffLib
   BaseLib
   SecurityManagementLib

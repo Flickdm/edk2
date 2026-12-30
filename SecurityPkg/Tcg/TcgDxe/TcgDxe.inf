@@ -41,7 +41,7 @@
   BaseMemoryLib
   DebugLib
   Tpm12DeviceLib
-  BaseCryptLib
+  AgileCryptLib
   PrintLib
   UefiLib
   PcdLib
@@ -49,6 +49,7 @@
   Tpm12CommandLib
 
 [Guids]
+  gEfiHashAlgorithmSha1Guid  ## CONSUMES
   gEfiGlobalVariableGuid                             ## SOMETIMES_CONSUMES  ## Variable:L"BootXXXX"
   gTcgEventEntryHobGuid                              ## SOMETIMES_CONSUMES  ## HOB
   gTpmErrorHobGuid                                   ## SOMETIMES_CONSUMES  ## HOB

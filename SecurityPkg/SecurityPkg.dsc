@@ -10,6 +10,9 @@
 ##
 
 [Defines]
+!ifdef CONTINUOUS_INTEGRATION
+  DEFINE AGILE_DXE_USE_ONECRYPTO = TRUE
+!endif
   PLATFORM_NAME                  = SecurityPkg
   PLATFORM_GUID                  = B2C4614D-AE76-47ba-B876-5988BFED064F
   PLATFORM_VERSION               = 0.98
@@ -221,7 +224,10 @@
   gEfiSecurityPkgTokenSpaceGuid.PcdTpm2AcpiTableRev|L"TCG2_VERSION"|gTcg2ConfigFormSetGuid|0x8|3|NV,BS
 
 [Components]
-  SecurityPkg/Library/DxeImageVerificationLib/DxeImageVerificationLib.inf
+  SecurityPkg/Library/DxeImageVerificationLib/DxeImageVerificationLib.inf {
+    <LibraryClasses>
+!include CryptoPkg/AgileCryptDxe.dsc.inc
+  }
   SecurityPkg/Library/DxeImageAuthenticationStatusLib/DxeImageAuthenticationStatusLib.inf
 
   #
@@ -331,13 +337,19 @@
   SecurityPkg/DeviceSecurity/OsStub/MemLibWrapper/MemLibWrapper.inf
 
 [Components.IA32, Components.X64]
-  SecurityPkg/VariableAuthenticated/SecureBootConfigDxe/SecureBootConfigDxe.inf
+  SecurityPkg/VariableAuthenticated/SecureBootConfigDxe/SecureBootConfigDxe.inf {
+    <LibraryClasses>
+!include CryptoPkg/AgileCryptDxe.dsc.inc
+  }
 
   #
   # TPM
   #
   SecurityPkg/Tcg/TcgPei/TcgPei.inf
-  SecurityPkg/Tcg/TcgDxe/TcgDxe.inf
+  SecurityPkg/Tcg/TcgDxe/TcgDxe.inf {
+    <LibraryClasses>
+!include CryptoPkg/AgileCryptDxeHashOnly.dsc.inc
+  }
   SecurityPkg/Tcg/TcgConfigDxe/TcgConfigDxe.inf {
     <LibraryClasses>
       PcdLib|MdePkg/Library/DxePcdLib/DxePcdLib.inf
@@ -436,7 +448,10 @@
   #
   # HDD Password solution
   #
-  SecurityPkg/HddPassword/HddPasswordDxe.inf
+  SecurityPkg/HddPassword/HddPasswordDxe.inf {
+    <LibraryClasses>
+!include CryptoPkg/AgileCryptDxe.dsc.inc
+  }
   SecurityPkg/HddPassword/HddPasswordPei.inf
 
   #

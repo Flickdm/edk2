@@ -41,6 +41,7 @@
 [LibraryClasses]
   BaseLib
   BaseMemoryLib
+  AgileCryptLib
   BaseCryptLib
   MemoryAllocationLib
   UefiLib
@@ -58,6 +59,9 @@
   SecureBootVariableProvisionLib
 
 [Guids]
+  gEfiHashAlgorithmSha256Guid  ## CONSUMES
+  gEfiHashAlgorithmSha384Guid  ## CONSUMES
+  gEfiHashAlgorithmSha512Guid  ## CONSUMES
   ## SOMETIMES_CONSUMES      ## Variable:L"CustomMode"
   ## SOMETIMES_PRODUCES      ## Variable:L"CustomMode"
   gEfiCustomModeEnableGuid
