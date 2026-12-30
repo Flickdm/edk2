@@ -12,7 +12,8 @@
 
 #include <IndustryStandard/SmBios.h>
 
-#include <Library/BaseCryptLib.h>
+#include <Library/AgileCryptLib.h>
+#include <Protocol/Hash.h>
 #include <Library/BaseMemoryLib.h>
 #include <Library/DebugLib.h>
 #include <Library/MemoryAllocationLib.h>
@@ -45,17 +46,18 @@ DetectSmbiosChange (
   IN UINT32  SmbiosDataSize
   )
 {
-  BOOLEAN     DeleteVar;
-  BOOLEAN     Response;
-  UINT8       ComputedHashValue[SHA256_DIGEST_SIZE];
-  UINT8       StoredHashValue[SHA256_DIGEST_SIZE];
-  UINTN       StoredHashValueSize;
-  EFI_STATUS  Status;
+  BOOLEAN          DeleteVar;
+  UINTN            DigestSize;
+  EFI_SHA256_HASH  ComputedHashValue;
+  EFI_SHA256_HASH  StoredHashValue;
+  UINTN            StoredHashValueSize;
+  EFI_STATUS       Status;
 
-  DeleteVar = FALSE;
-  Response  = Sha256HashAll ((VOID *)SmbiosData, SmbiosDataSize, ComputedHashValue);
+  DeleteVar  = FALSE;
+  DigestSize = sizeof (ComputedHashValue);
+  Status     = AgileCryptHashAll (&gEfiHashAlgorithmSha256Guid, SmbiosData, SmbiosDataSize, ComputedHashValue, &DigestSize);
 
-  if (!Response) {
+  if (EFI_ERROR (Status) || (DigestSize != sizeof (ComputedHashValue))) {
     // Delete the SmbiosHash variable and continue with smbios transfer to BMC
     Status = gRT->SetVariable (
                     SMBIOS_HASH_VARIABLE,
@@ -70,7 +72,7 @@ DetectSmbiosChange (
 
     DeleteVar = TRUE;
   } else {
-    StoredHashValueSize = SHA256_DIGEST_SIZE;
+    StoredHashValueSize = sizeof (StoredHashValue);
     // Get the stored smbios data hash
     Status = gRT->GetVariable (
                     SMBIOS_HASH_VARIABLE,
@@ -83,11 +85,9 @@ DetectSmbiosChange (
       DEBUG ((DEBUG_INFO, "%a: Failed to get UEFI Variable SmbiosHash %r\n", __func__, Status));
     } else {
       // Compare StoredHash with currently ComputedHash
-      if (StoredHashValueSize != SHA256_DIGEST_SIZE) {
+      if (StoredHashValueSize != sizeof (ComputedHashValue)) {
         DEBUG ((DEBUG_ERROR, "%a: Invalid Hash Size %u\n", __func__, StoredHashValueSize));
-      }
-
-      if (CompareMem (StoredHashValue, ComputedHashValue, SHA256_DIGEST_SIZE) == 0) {
+      } else if (CompareMem (StoredHashValue, ComputedHashValue, sizeof (ComputedHashValue)) == 0) {
         DEBUG ((DEBUG_INFO, "%a: Same Keys , Hash values match\n", __func__));
         return FALSE;
       }
@@ -103,7 +103,7 @@ DetectSmbiosChange (
                     SMBIOS_HASH_VARIABLE,
                     &gManageabilityVariableGuid,
                     EFI_VARIABLE_NON_VOLATILE | EFI_VARIABLE_BOOTSERVICE_ACCESS,
-                    SHA256_DIGEST_SIZE,
+                    sizeof (ComputedHashValue),
                     (VOID *)ComputedHashValue
                     );
     if (EFI_ERROR (Status)) {

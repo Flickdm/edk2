@@ -43,7 +43,10 @@
 !endif
 
 !if gManageabilityPkgTokenSpaceGuid.PcdManageabilityDxeIpmiSmbiosTransferEnable == TRUE
-  ManageabilityPkg/Universal/IpmiSmbiosTransferDxe/IpmiSmbiosTransferDxe.inf
+  ManageabilityPkg/Universal/IpmiSmbiosTransferDxe/IpmiSmbiosTransferDxe.inf {
+    <LibraryClasses>
+!include CryptoPkg/AgileCryptDxeHashOnly.dsc.inc
+  }
 !endif
 
 [Components.X64]

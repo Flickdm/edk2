@@ -12,6 +12,9 @@
 ##
 
 [Defines]
+!ifdef CONTINUOUS_INTEGRATION
+  DEFINE AGILE_DXE_USE_ONECRYPTO = TRUE
+!endif
   PLATFORM_NAME                  = ManageabilityPkg
   PLATFORM_GUID                  = 7A98123A-B194-40B6-A863-A52192F6D65D
   PLATFORM_VERSION               = 1.0
