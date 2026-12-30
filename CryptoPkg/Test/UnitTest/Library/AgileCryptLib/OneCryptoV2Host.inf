@@ -1,0 +1,43 @@
+## @file
+#  Run the AgileCryptLib conformance suite through both DXE entry points.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION = 0x00010005
+  BASE_NAME   = OneCryptoV2UnitTestHost
+  FILE_GUID   = 3F0C2312-A8EA-4FA2-BE15-BA9CBAD9BCB4
+  MODULE_TYPE = HOST_APPLICATION
+
+[Sources]
+  OneCryptoTransportTests.c
+  AgileCryptHashTests.c
+  AgileCryptVerifyTests.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  CryptoPkg/CryptoPkg.dec
+  UnitTestFrameworkPkg/UnitTestFrameworkPkg.dec
+
+[LibraryClasses]
+  AgileCryptLib
+  BaseCryptLib
+  BaseLib
+  BaseMemoryLib
+  CmockaLib
+  DebugLib
+  MemoryAllocationLib
+  UefiBootServicesTableLib
+
+[Guids]
+  gEfiHashAlgorithmSha1Guid
+  gEfiHashAlgorithmSha256Guid
+  gEfiHashAlgorithmSha384Guid
+  gEfiHashAlgorithmSha512Guid
+  gAgileCryptHashAlgorithmSm3Guid
+
+[Protocols]
+  gOneCryptoV2ProtocolGuid
+
+[BuildOptions]
+  *_*_*_CC_FLAGS = -D TEST_ONE_CRYPTO_V2

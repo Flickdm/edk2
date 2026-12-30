@@ -1341,6 +1341,33 @@ TEST_F (CheckSignedImage, ForbiddenByDbxPkcs7Sign) {
   EXPECT_EQ (Status, EFI_ACCESS_DENIED);
 }
 
+TEST_F (CheckSignedImage, DatedSignerTbsRevocationRequiresTrustedTimestamp) {
+  // SHA-256 of the DER TBSCertificate in TestCertDer.
+  EFI_CERT_X509_SHA256  Revoked = {
+    { 0x44, 0x4b, 0x82, 0xd0, 0xe6, 0xe9, 0x69, 0x24,
+      0x67, 0x85, 0x2e, 0xc0, 0xbb, 0x03, 0x82, 0xbc,
+      0xeb, 0xc4, 0x94, 0x84, 0xa3, 0x32, 0x58, 0x7b,
+      0x73, 0x62, 0xf0, 0xe8, 0x18, 0x67, 0x41, 0x8a },
+    { 2026, 1, 1 }
+  };
+  UINT8  Dbx[sizeof (EFI_SIGNATURE_LIST) + sizeof (EFI_GUID) + sizeof (Revoked)] = {};
+
+  PrepareCertList (sizeof (Revoked), sizeof (Dbx), &gEfiCertX509Sha256Guid, (CONST UINT8 *)&Revoked, (EFI_SIGNATURE_LIST *)Dbx);
+  testing::InSequence  Sequence;
+  ExpectBeforeHashCheck (BsMock, DevicePathMock, RtServicesMock);
+  ExpectCertForbiddenByDbx (RtServicesMock, Dbx, sizeof (Dbx));
+  EXPECT_CALL (
+    RtServicesMock,
+    gRT_GetVariable (Char16StrEq (EFI_IMAGE_SECURITY_DATABASE2), testing::_, testing::_, testing::_, testing::IsNull ())
+    ).WillOnce (testing::Return (EFI_NOT_FOUND));
+  ExpectFailureJump (DevicePathMock, UefiMock, BsMock);
+
+  EXPECT_EQ (
+    EFI_ACCESS_DENIED,
+    DxeImageVerificationHandler (AuthenticationStatus, &File, (VOID *)images::PkcsCOFF, sizeof (images::PkcsCOFF), BootPolicy)
+    );
+}
+
 TEST_F (CheckSignedImage, ForbiddenByDbxUefiGuidSign) {
   constexpr UINTN  CertSize   = sizeof (certs::TestCertDer);
   constexpr UINTN  BufferSize =

@@ -43,10 +43,8 @@ TestPkcs7Attached (
 
   UT_ASSERT_EQUAL (Status, TRUE);
 
-  // AttachedData != NULL
-  if (AttachedData == NULL) {
-    UT_ASSERT_TRUE (FALSE);
-  }
+  UT_ASSERT_NOT_NULL (AttachedData);
+  FreePool (AttachedData);
 
   return UNIT_TEST_PASSED;
 }// TestPkcs7Attached()
@@ -126,9 +124,11 @@ TestVerifyPkcs7ContentData (
   UT_ASSERT_EQUAL (Status, TRUE);
 
   // Compare AttachedData
-  if (CompareMem (AttachedData, &AttachedContents, sizeof (AttachedContents)) != 0) {
-    UT_ASSERT_TRUE (FALSE);
-  }
+  UT_ASSERT_NOT_NULL (AttachedData);
+  Status = (AttachedDataSize >= sizeof (AttachedContents)) &&
+           (CompareMem (AttachedData, AttachedContents, sizeof (AttachedContents)) == 0);
+  FreePool (AttachedData);
+  UT_ASSERT_TRUE (Status);
 
   return UNIT_TEST_PASSED;
 }// TestVerifyPkcs7ContentData()

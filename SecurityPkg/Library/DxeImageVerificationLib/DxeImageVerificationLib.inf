@@ -50,6 +50,7 @@
   DebugLib
   DevicePathLib
   BaseCryptLib
+  AgileCryptLib
   SecurityManagementLib
   PeCoffLib
   TpmMeasurementLib
@@ -60,6 +61,10 @@
   gEfiSimpleFileSystemProtocolGuid      ## SOMETIMES_CONSUMES
 
 [Guids]
+  gEfiHashAlgorithmSha1Guid
+  gEfiHashAlgorithmSha256Guid
+  gEfiHashAlgorithmSha384Guid
+  gEfiHashAlgorithmSha512Guid
   ## SOMETIMES_CONSUMES   ## Variable:L"DB"
   ## SOMETIMES_CONSUMES   ## Variable:L"DBX"
   ## SOMETIMES_CONSUMES   ## Variable:L"DBT"

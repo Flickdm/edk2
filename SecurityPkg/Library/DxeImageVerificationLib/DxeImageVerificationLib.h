@@ -17,7 +17,9 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
 #include <Library/UefiLib.h>
 #include <Library/BaseLib.h>
 #include <Library/MemoryAllocationLib.h>
+#include <Library/AgileCryptLib.h>
 #include <Library/BaseCryptLib.h>
+#include <Protocol/Hash.h>
 #include <Library/PcdLib.h>
 #include <Library/DevicePathLib.h>
 #include <Library/SecurityManagementLib.h>
@@ -81,81 +83,6 @@ typedef struct {
   UINT8              CertData[1];
 } WIN_CERTIFICATE_EFI_PKCS;
 
-/**
-  Retrieves the size, in bytes, of the context buffer required for hash operations.
-
-  @return  The size, in bytes, of the context buffer required for hash operations.
-
-**/
-typedef
-UINTN
-(EFIAPI *HASH_GET_CONTEXT_SIZE)(
-  VOID
-  );
-
-/**
-  Initializes user-supplied memory pointed by HashContext as hash context for
-  subsequent use.
-
-  If HashContext is NULL, then ASSERT().
-
-  @param[in, out]  HashContext  Pointer to  Context being initialized.
-
-  @retval TRUE   HASH context initialization succeeded.
-  @retval FALSE  HASH context initialization failed.
-
-**/
-typedef
-BOOLEAN
-(EFIAPI *HASH_INIT)(
-  IN OUT  VOID  *HashContext
-  );
-
-/**
-  Performs digest on a data buffer of the specified length. This function can
-  be called multiple times to compute the digest of long or discontinuous data streams.
-
-  If HashContext is NULL, then ASSERT().
-
-  @param[in, out]  HashContext  Pointer to the MD5 context.
-  @param[in]       Data         Pointer to the buffer containing the data to be hashed.
-  @param[in]       DataLength   Length of Data buffer in bytes.
-
-  @retval TRUE     HASH data digest succeeded.
-  @retval FALSE    Invalid HASH context. After HashFinal function has been called, the
-                   HASH context cannot be reused.
-
-**/
-typedef
-BOOLEAN
-(EFIAPI *HASH_UPDATE)(
-  IN OUT  VOID        *HashContext,
-  IN      CONST VOID  *Data,
-  IN      UINTN       DataLength
-  );
-
-/**
-  Completes hash computation and retrieves the digest value into the specified
-  memory. After this function has been called, the context cannot be used again.
-
-  If HashContext is NULL, then ASSERT().
-  If HashValue is NULL, then ASSERT().
-
-  @param[in, out]  HashContext  Pointer to the MD5 context
-  @param[out]      HashValue    Pointer to a buffer that receives the HASH digest
-                                value.
-
-  @retval TRUE   HASH digest computation succeeded.
-  @retval FALSE  HASH digest computation failed.
-
-**/
-typedef
-BOOLEAN
-(EFIAPI *HASH_FINAL)(
-  IN OUT  VOID   *HashContext,
-  OUT     UINT8  *HashValue
-  );
-
 //
 // Hash Algorithm Table
 //
@@ -176,20 +103,5 @@ typedef struct {
   // Length of Hash OID Value
   //
   UINTN                    OidLength;
-  //
-  // Pointer to Hash GetContentSize function
-  //
-  HASH_GET_CONTEXT_SIZE    GetContextSize;
-  //
-  // Pointer to Hash Init function
-  //
-  HASH_INIT                HashInit;
-  //
-  // Pointer to Hash Update function
-  //
-  HASH_UPDATE              HashUpdate;
-  //
-  // Pointer to Hash Final function
-  //
-  HASH_FINAL               HashFinal;
+  CONST EFI_GUID           *Algorithm;
 } HASH_TABLE;

@@ -12,6 +12,54 @@ It is recommended to install this Python version to run the full set of scripts 
 
 Other Python requirements for build can be found in the `EDK II Build Instructions <https://www.tianocore.org/tianocore-wiki.github.io/build-tooling/build-workflows/edk_ii_tools_list.html>`__.
 
+OneCrypto v2 consumer branch
+----------------------------
+
+This proof of concept wires OVMF X64 Secure Boot to the pinned
+``edk2-crypto`` submodule. OVMF packages the DXE producer and loader;
+its image verifier uses the forwarding library. Legacy signer enumeration
+and timestamp checks still use BaseCryptLib. Other platforms that select
+the migrated verifier need their own AgileCryptLib binding.
+
+From a Linux/WSL shell with the edk2 GCC build prerequisites installed::
+
+  git clone --branch poc/onecrypto-v2-ovmf https://github.com/Flickdm/edk2.git
+  cd edk2
+  git submodule update --init
+  git -C edk2-crypto submodule update --init
+  export WORKSPACE="$PWD" PACKAGES_PATH="$PWD:$PWD/edk2-crypto"
+  export EDK_TOOLS_PATH="$WORKSPACE/BaseTools"
+  make -C BaseTools -j8
+  . ./edksetup.sh
+  build -p OvmfPkg/OvmfPkgX64.dsc -a X64 -b RELEASE -t GCC \
+    -D SECURE_BOOT_ENABLE=TRUE -D SMM_REQUIRE=TRUE
+
+Select ``-D AGILE_PROVIDER=DIRECT`` to link the OpenSSL source instance into
+that same verifier without packaging either OneCrypto driver. The default,
+``ONECRYPTO_SOURCE``, builds the two drivers. For a prebuilt trusted pair,
+select ``ONECRYPTO_BINARY`` and pass ``-D ONECRYPTO_BIN_DIR=<directory>``
+containing the matching OneCryptoBinV2Dxe and OneCryptoLoaderV2Dxe .efi and
+.depex files. Binary builds need only edk2 on PACKAGES_PATH; no provider
+checkout is used. Legacy BaseCryptLib calls still use the platform binding.
+There is no runtime fallback between modes.
+
+Keep stock edk2 first on the package path. To run the image verification
+policy tests against the source provider, then the protocol tests through
+the real v2 producer, loader, and forwarding code::
+
+  build -p SecurityPkg/Test/SecurityPkgHostTest.dsc -a X64 -b NOOPT -t GCC \
+    -m SecurityPkg/Library/DxeImageVerificationLib/GoogleTest/DxeImageVerificationLibGoogleTest.inf
+  Build/SecurityPkg/HostTest/NOOPT_GCC/X64/DxeImageVerificationLibGoogleTest
+  build -p OpensslPkg/Test/CryptoPkgHostUnitTest.dsc -a X64 -b NOOPT -t GCC \
+    -m CryptoPkg/Test/UnitTest/Library/AgileCryptLib/OneCryptoV2Host.inf
+  Build/CryptoPkg/HostTest/NOOPT_GCC/X64/OneCryptoV2UnitTestHost
+
+For a dispatch smoke test, boot the generated ``OVMF_CODE.fd`` read-only
+with a disposable copy of ``OVMF_VARS.fd`` on QEMU Q35 with SMM and secure
+pflash enabled. In the UEFI shell, ``dh -p 7df68539-0390-4cb1-a0d6-2d692cc4e719``
+should list ``OneCryptoLoaderV2Dxe``. A fresh variable store is in setup
+mode; this check confirms protocol publication, not Secure Boot enforcement.
+
 Core CI Build Status
 --------------------
 
