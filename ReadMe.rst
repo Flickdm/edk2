@@ -70,10 +70,10 @@ Not all legacy includes can be replaced:
   the DXE provider's supported module types. Shared hash-instance, TPM
   measurement, FMP authentication and guided-section libraries cannot
   assume that every caller runs in boot-services DXE.
-* PKCS#7 verification combines signer enumeration, revocation checks
-  and timestamp policy. Its revocation loop currently treats an unavailable
-  hash like an unrecognized database entry. Leave the path intact until
-  provider failures can be distinguished and tested end to end.
+* PKCS#7 verification uses AgileCryptLib for content and certificate
+  revocation hashes. An unrelated signature-list type is skipped; failure
+  to compute a recognized digest stops verification before the trust check.
+  Signer enumeration, X.509 parsing and timestamp checks still use BaseCryptLib.
 * RNG, raw RSA, SPDM key operations and X.509 field extraction cannot be
   replaced merely because an Agile slot exists. A matching implemented
   operation and equivalent error and ownership semantics are required.
@@ -88,6 +88,16 @@ the real v2 producer, loader, and forwarding code::
   build -p OpensslPkg/Test/CryptoPkgHostUnitTest.dsc -a X64 -b NOOPT -t GCC \
     -m CryptoPkg/Test/UnitTest/Library/AgileCryptLib/OneCryptoV2Host.inf
   Build/CryptoPkg/HostTest/NOOPT_GCC/X64/OneCryptoV2UnitTestHost
+
+To check PKCS#7 decisions with the same signed fixtures against both the
+direct provider and the OneCrypto forwarding client on the host::
+
+  for mode in FALSE TRUE; do
+    build -p SecurityPkg/Test/SecurityPkgHostTest.dsc -a X64 -b NOOPT -t GCC \
+      -m SecurityPkg/Pkcs7Verify/Pkcs7VerifyDxe/Pkcs7RevocationHost.inf \
+      -D AGILE_DXE_USE_ONECRYPTO=$mode || exit 1
+    GCOV_PREFIX="$(mktemp -d)" Build/SecurityPkg/HostTest/NOOPT_GCC/X64/Pkcs7RevocationHost || exit 1
+  done
 
 For a dispatch smoke test, boot the generated ``OVMF_CODE.fd`` read-only
 with a disposable copy of ``OVMF_VARS.fd`` on QEMU Q35 with SMM and secure

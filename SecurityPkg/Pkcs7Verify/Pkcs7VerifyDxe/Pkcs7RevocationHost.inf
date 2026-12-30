@@ -1,0 +1,47 @@
+## @file
+#  Exercise the public PKCS7 verification protocol against revocation lists.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION = 0x00010005
+  BASE_NAME   = Pkcs7RevocationHost
+  FILE_GUID   = B36D7BDA-E82F-465B-9A50-480388F2E648
+  MODULE_TYPE = HOST_APPLICATION
+
+[Sources]
+  Pkcs7VerifyDxe.c
+  Pkcs7RevocationTests.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  CryptoPkg/CryptoPkg.dec
+  UnitTestFrameworkPkg/UnitTestFrameworkPkg.dec
+
+[LibraryClasses]
+  AgileCryptLib
+  BaseCryptLib
+  BaseLib
+  BaseMemoryLib
+  CmockaLib
+  DebugLib
+  MemoryAllocationLib
+  UefiBootServicesTableLib
+
+[Guids]
+  gEfiCertX509Guid
+  gEfiCertSha1Guid
+  gEfiCertSha256Guid
+  gEfiCertSha384Guid
+  gEfiCertSha512Guid
+  gEfiCertX509Sha256Guid
+  gEfiCertX509Sha384Guid
+  gEfiCertX509Sha512Guid
+  gEfiHashAlgorithmSha1Guid
+  gEfiHashAlgorithmSha256Guid
+  gEfiHashAlgorithmSha384Guid
+  gEfiHashAlgorithmSha512Guid
+
+[Protocols]
+  gEfiPkcs7VerifyProtocolGuid
+  gOneCryptoV2ProtocolGuid

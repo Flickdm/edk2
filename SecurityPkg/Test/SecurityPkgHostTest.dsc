@@ -24,6 +24,21 @@
   RngLib|MdeModulePkg/Library/BaseRngLibTimerLib/BaseRngLibTimerLib.inf
 
 [Components]
+  SecurityPkg/Pkcs7Verify/Pkcs7VerifyDxe/Pkcs7RevocationHost.inf {
+    <LibraryClasses>
+      BaseCryptLib|OpensslPkg/Library/BaseCryptLib/UnitTestHostBaseCryptLib.inf
+      OpensslLib|OpensslPkg/Library/OpensslLib/OpensslLibFull.inf
+!if $(AGILE_DXE_USE_ONECRYPTO) == TRUE
+      NULL|OpensslPkg/Library/AgileCryptLib/HostOneCryptoProvider.inf
+      AgileCryptLib|CryptoPkg/Library/AgileCryptLibOnOneCrypto/AgileCryptLibOnOneCrypto.inf
+!else
+      AgileCryptLib|OpensslPkg/Library/AgileCryptLib/AgileCryptLib.inf
+!endif
+    <BuildOptions>
+!if $(AGILE_DXE_USE_ONECRYPTO) == TRUE
+      *_*_*_CC_FLAGS = -DTEST_PKCS7_ONECRYPTO
+!endif
+  }
   SecurityPkg/Library/SecureBootVariableLib/UnitTest/MockUefiRuntimeServicesTableLib.inf
   SecurityPkg/Library/SecureBootVariableLib/UnitTest/MockPlatformPKProtectionLib.inf
   SecurityPkg/Library/SecureBootVariableLib/UnitTest/MockUefiLib.inf

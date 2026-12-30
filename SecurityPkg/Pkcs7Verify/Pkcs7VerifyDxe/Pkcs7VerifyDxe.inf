@@ -43,11 +43,16 @@
   DebugLib
   UefiDriverEntryPoint
   BaseCryptLib
+  AgileCryptLib
 
 [Protocols]
   gEfiPkcs7VerifyProtocolGuid   ## PRODUCES
 
 [Guids]
+  gEfiHashAlgorithmSha1Guid  ## CONSUMES
+  gEfiHashAlgorithmSha256Guid  ## CONSUMES
+  gEfiHashAlgorithmSha384Guid  ## CONSUMES
+  gEfiHashAlgorithmSha512Guid  ## CONSUMES
   gEfiCertX509Guid              ## SOMETIMES_CONSUMES    ## GUID     # Unique ID for the type of the signature.
   gEfiCertSha1Guid              ## SOMETIMES_CONSUMES    ## GUID     # Unique ID for the type of the signature.
   gEfiCertSha256Guid            ## SOMETIMES_CONSUMES    ## GUID     # Unique ID for the type of the signature.

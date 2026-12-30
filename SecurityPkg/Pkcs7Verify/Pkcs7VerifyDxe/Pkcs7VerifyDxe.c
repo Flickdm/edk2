@@ -10,103 +10,15 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
 
 **/
 
+#include <Uefi.h>
 #include <Library/BaseLib.h>
 #include <Library/BaseMemoryLib.h>
 #include <Library/MemoryAllocationLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/BaseCryptLib.h>
+#include <Library/AgileCryptLib.h>
+#include <Protocol/Hash.h>
 #include <Protocol/Pkcs7Verify.h>
-
-#define MAX_DIGEST_SIZE  SHA512_DIGEST_SIZE
-
-/**
-  Calculates the hash of the given data based on the specified hash GUID.
-
-  @param[in]  Data      Pointer to the data buffer to be hashed.
-  @param[in]  DataSize  The size of data buffer in bytes.
-  @param[in]  CertGuid  The GUID to identify the hash algorithm to be used.
-  @param[out] HashValue Pointer to a buffer that receives the hash result.
-
-  @retval TRUE          Data hash calculation succeeded.
-  @retval FALSE         Data hash calculation failed.
-
-**/
-BOOLEAN
-CalculateDataHash (
-  IN  VOID      *Data,
-  IN  UINTN     DataSize,
-  IN  EFI_GUID  *CertGuid,
-  OUT UINT8     *HashValue
-  )
-{
-  BOOLEAN  Status;
-  VOID     *HashCtx;
-  UINTN    CtxSize;
-
-  Status  = FALSE;
-  HashCtx = NULL;
-
-  if (CompareGuid (CertGuid, &gEfiCertSha1Guid)) {
-    //
-    // SHA-1 Hash
-    //
-    CtxSize = Sha1GetContextSize ();
-    HashCtx = AllocatePool (CtxSize);
-    if (HashCtx == NULL) {
-      goto _Exit;
-    }
-
-    Status = Sha1Init (HashCtx);
-    Status = Sha1Update (HashCtx, Data, DataSize);
-    Status = Sha1Final (HashCtx, HashValue);
-  } else if (CompareGuid (CertGuid, &gEfiCertSha256Guid)) {
-    //
-    // SHA256 Hash
-    //
-    CtxSize = Sha256GetContextSize ();
-    HashCtx = AllocatePool (CtxSize);
-    if (HashCtx == NULL) {
-      goto _Exit;
-    }
-
-    Status = Sha256Init (HashCtx);
-    Status = Sha256Update (HashCtx, Data, DataSize);
-    Status = Sha256Final (HashCtx, HashValue);
-  } else if (CompareGuid (CertGuid, &gEfiCertSha384Guid)) {
-    //
-    // SHA384 Hash
-    //
-    CtxSize = Sha384GetContextSize ();
-    HashCtx = AllocatePool (CtxSize);
-    if (HashCtx == NULL) {
-      goto _Exit;
-    }
-
-    Status = Sha384Init (HashCtx);
-    Status = Sha384Update (HashCtx, Data, DataSize);
-    Status = Sha384Final (HashCtx, HashValue);
-  } else if (CompareGuid (CertGuid, &gEfiCertSha512Guid)) {
-    //
-    // SHA512 Hash
-    //
-    CtxSize = Sha512GetContextSize ();
-    HashCtx = AllocatePool (CtxSize);
-    if (HashCtx == NULL) {
-      goto _Exit;
-    }
-
-    Status = Sha512Init (HashCtx);
-    Status = Sha512Update (HashCtx, Data, DataSize);
-    Status = Sha512Final (HashCtx, HashValue);
-  }
-
-_Exit:
-  if (HashCtx != NULL) {
-    FreePool (HashCtx);
-  }
-
-  return Status;
-}
 
 /**
   Check whether the hash of data content is revoked by the revocation database.
@@ -184,192 +96,113 @@ _Exit:
   return Status;
 }
 
-/**
-  Check whether the hash of data content is revoked by the revocation database.
-
-  @param[in]  Content       Pointer to the content buffer that is searched for.
-  @param[in]  ContentSize   The size of data content in bytes.
-  @param[in]  RevokedDb     Pointer to a list of pointers to EFI_SIGNATURE_LIST
-                            structure which contains list of X.509 certificates
-                            of revoked signers and revoked content hashes.
-
-  @return TRUE   The matched content hash is found in the revocation database.
-  @return FALSE  The matched content hash is not found in the revocation database.
-
-**/
-BOOLEAN
-IsContentHashRevoked (
-  IN  UINT8               *Content,
-  IN  UINTN               ContentSize,
-  IN  EFI_SIGNATURE_LIST  **RevokedDb
-  )
-{
-  EFI_SIGNATURE_LIST  *SigList;
-  EFI_SIGNATURE_DATA  *SigData;
-  UINTN               Index;
-  UINT8               HashVal[MAX_DIGEST_SIZE];
-  UINTN               EntryIndex;
-  UINTN               EntryCount;
-  BOOLEAN             Status;
-
-  if (RevokedDb == NULL) {
-    return FALSE;
-  }
-
-  Status = FALSE;
-  //
-  // Check if any hash matching content hash can be found in RevokedDB
-  //
-  for (Index = 0; ; Index++) {
-    SigList = (EFI_SIGNATURE_LIST *)(RevokedDb[Index]);
-
-    //
-    // The list is terminated by a NULL pointer.
-    //
-    if (SigList == NULL) {
-      break;
-    }
-
-    //
-    // Calculate the digest of supplied data based on the signature hash type.
-    //
-    if (!CalculateDataHash (Content, ContentSize, &SigList->SignatureType, HashVal)) {
-      //
-      // Un-matched Hash GUID or other failure.
-      //
-      continue;
-    }
-
-    //
-    // Search the signature database to search the revoked content hash
-    //
-    SigData = (EFI_SIGNATURE_DATA *)((UINT8 *)SigList + sizeof (EFI_SIGNATURE_LIST) +
-                                     SigList->SignatureHeaderSize);
-    EntryCount = (SigList->SignatureListSize - SigList->SignatureHeaderSize -
-                  sizeof (EFI_SIGNATURE_LIST)) / SigList->SignatureSize;
-    for (EntryIndex = 0; EntryIndex < EntryCount; EntryIndex++) {
-      //
-      // Compare Data Hash with Signature Data
-      //
-      if (CompareMem (SigData->SignatureData, HashVal, (SigList->SignatureSize - sizeof (EFI_GUID))) == 0) {
-        Status = TRUE;
-        goto _Exit;
-      }
-
-      SigData = (EFI_SIGNATURE_DATA *)((UINT8 *)SigData + SigList->SignatureSize);
-    }
-  }
-
-_Exit:
-  return Status;
-}
+//
+// EFI signature-list types are not hash algorithm identifiers.
+//
+STATIC CONST struct {
+  EFI_GUID    *ContentType;
+  EFI_GUID    *CertType;
+  EFI_GUID    *Algorithm;
+  UINTN       DigestSize;
+} mHashTypes[] = {
+  { &gEfiCertSha1Guid,   NULL,                    &gEfiHashAlgorithmSha1Guid,   sizeof (EFI_SHA1_HASH)   },
+  { &gEfiCertSha256Guid, &gEfiCertX509Sha256Guid, &gEfiHashAlgorithmSha256Guid, sizeof (EFI_SHA256_HASH) },
+  { &gEfiCertSha384Guid, &gEfiCertX509Sha384Guid, &gEfiHashAlgorithmSha384Guid, sizeof (EFI_SHA384_HASH) },
+  { &gEfiCertSha512Guid, &gEfiCertX509Sha512Guid, &gEfiHashAlgorithmSha512Guid, sizeof (EFI_SHA512_HASH) }
+};
 
 /**
-  Check whether the hash of an given certificate is revoked by the revocation database.
-
-  @param[in]  Certificate     Pointer to the certificate that is searched for.
-  @param[in]  CertSize        Size of certificate in bytes.
-  @param[in]  RevokedDb       Pointer to a list of pointers to EFI_SIGNATURE_LIST
-                              structures which contains list of X.509 certificate
-                              of revoked signers and revoked content hashes.
-  @param[out] RevocationTime  Return the time that the certificate was revoked.
-
-  @return TRUE   The certificate hash is found in the revocation database.
-  @return FALSE  The certificate hash is not found in the revocation database.
-
+  Search content hashes, or TBS certificate hashes when RevocationTime is
+  supplied. A successful search need not find a match. Errors mean the
+  revocation check could not be completed.
 **/
-BOOLEAN
-IsCertHashRevoked (
-  IN  UINT8               *Certificate,
-  IN  UINTN               CertSize,
+STATIC
+EFI_STATUS
+FindRevokedHash (
+  IN  UINT8               *Data,
+  IN  UINTN               DataSize,
   IN  EFI_SIGNATURE_LIST  **RevokedDb,
-  OUT EFI_TIME            *RevocationTime
+  OUT BOOLEAN             *Found,
+  OUT EFI_TIME            *RevocationTime OPTIONAL
   )
 {
-  BOOLEAN             Status;
-  EFI_SIGNATURE_LIST  *SigList;
-  EFI_SIGNATURE_DATA  *SigData;
-  UINT8               *TBSCert;
-  UINTN               TBSCertSize;
+  EFI_SIGNATURE_LIST  *List;
+  EFI_SIGNATURE_DATA  *Entry;
+  CONST EFI_GUID      *Type;
   UINTN               Index;
-  UINTN               EntryIndex;
-  UINTN               EntryCount;
-  UINT8               CertHashVal[MAX_DIGEST_SIZE];
+  UINTN               Size;
+  UINTN               Remaining;
+  EFI_SHA512_HASH     Digest;
+  EFI_STATUS          Status;
+  UINT8               *Tbs;
+  UINTN               TbsSize;
 
-  if ((RevocationTime == NULL) || (RevokedDb == NULL)) {
-    return FALSE;
-  }
-
-  //
-  // Retrieve the TBSCertificate from the X.509 Certificate for hash calculation
-  //
-  if (!X509GetTBSCert (Certificate, CertSize, &TBSCert, &TBSCertSize)) {
-    return FALSE;
-  }
-
-  Status = FALSE;
-  for (Index = 0; ; Index++) {
-    SigList = (EFI_SIGNATURE_LIST *)(RevokedDb[Index]);
-    //
-    // The list is terminated by a NULL pointer.
-    //
-    if (SigList == NULL) {
-      break;
+  *Found = FALSE;
+  Tbs    = NULL;
+  for (; *RevokedDb != NULL; RevokedDb++) {
+    List = *RevokedDb;
+    for (Index = 0; Index < ARRAY_SIZE (mHashTypes); Index++) {
+      Type = (RevocationTime == NULL) ? mHashTypes[Index].ContentType : mHashTypes[Index].CertType;
+      if ((Type != NULL) && CompareGuid (Type, &List->SignatureType)) {
+        break;
+      }
     }
 
-    //
-    // Determine Hash Algorithm based on the entry type in revocation database, and
-    // calculate the certificate hash.
-    //
-    if (CompareGuid (&SigList->SignatureType, &gEfiCertX509Sha256Guid)) {
-      Status = CalculateDataHash (TBSCert, TBSCertSize, &gEfiCertSha256Guid, CertHashVal);
-    } else if (CompareGuid (&SigList->SignatureType, &gEfiCertX509Sha384Guid)) {
-      Status = CalculateDataHash (TBSCert, TBSCertSize, &gEfiCertSha384Guid, CertHashVal);
-    } else if (CompareGuid (&SigList->SignatureType, &gEfiCertX509Sha512Guid)) {
-      Status = CalculateDataHash (TBSCert, TBSCertSize, &gEfiCertSha512Guid, CertHashVal);
-    } else {
-      //
-      // Un-matched Cert Hash GUID
-      //
+    if (Index == ARRAY_SIZE (mHashTypes)) {
       continue;
     }
 
-    if (!Status) {
-      continue;
+    Size = sizeof (EFI_GUID) + mHashTypes[Index].DigestSize;
+    if (RevocationTime != NULL) {
+      Size += sizeof (EFI_TIME);
     }
 
-    SigData = (EFI_SIGNATURE_DATA *)((UINT8 *)SigList + sizeof (EFI_SIGNATURE_LIST) +
-                                     SigList->SignatureHeaderSize);
-    EntryCount = (SigList->SignatureListSize - SigList->SignatureHeaderSize -
-                  sizeof (EFI_SIGNATURE_LIST)) / SigList->SignatureSize;
-    for (EntryIndex = 0; EntryIndex < EntryCount; Index++) {
-      //
-      // Check if the Certificate Hash is revoked.
-      //
-      if (CompareMem (
-            SigData->SignatureData,
-            CertHashVal,
-            SigList->SignatureSize - sizeof (EFI_GUID) - sizeof (EFI_TIME)
-            ) == 0)
-      {
-        Status = TRUE;
-        //
-        // Return the revocation time of this revoked certificate.
-        //
-        CopyMem (
-          RevocationTime,
-          (EFI_TIME *)((UINT8 *)SigData + SigList->SignatureSize - sizeof (EFI_TIME)),
-          sizeof (EFI_TIME)
-          );
-        goto _Exit;
+    if ((List->SignatureSize != Size) || (List->SignatureListSize < sizeof (*List)) ||
+        (List->SignatureHeaderSize > List->SignatureListSize - sizeof (*List)))
+    {
+      return EFI_COMPROMISED_DATA;
+    }
+
+    Remaining = List->SignatureListSize - sizeof (*List) - List->SignatureHeaderSize;
+    if ((Remaining == 0) || ((Remaining % Size) != 0)) {
+      return EFI_COMPROMISED_DATA;
+    }
+
+    if ((RevocationTime != NULL) && (Tbs == NULL)) {
+      if (!X509GetTBSCert (Data, DataSize, &Tbs, &TbsSize)) {
+        return EFI_COMPROMISED_DATA;
       }
 
-      SigData = (EFI_SIGNATURE_DATA *)((UINT8 *)SigData + SigList->SignatureSize);
+      Data     = Tbs;
+      DataSize = TbsSize;
+    }
+
+    Size   = sizeof (Digest);
+    Status = AgileCryptHashAll (mHashTypes[Index].Algorithm, Data, DataSize, Digest, &Size);
+    if (EFI_ERROR (Status)) {
+      return Status;
+    }
+
+    if (Size != mHashTypes[Index].DigestSize) {
+      return EFI_DEVICE_ERROR;
+    }
+
+    Entry = (EFI_SIGNATURE_DATA *)((UINT8 *)(List + 1) + List->SignatureHeaderSize);
+    for (; Remaining != 0; Remaining -= List->SignatureSize) {
+      if (CompareMem (Entry->SignatureData, Digest, Size) == 0) {
+        if (RevocationTime != NULL) {
+          CopyMem (RevocationTime, Entry->SignatureData + Size, sizeof (*RevocationTime));
+        }
+
+        *Found = TRUE;
+        return EFI_SUCCESS;
+      }
+
+      Entry = (EFI_SIGNATURE_DATA *)((UINT8 *)Entry + List->SignatureSize);
     }
   }
 
-_Exit:
-  return Status;
+  return EFI_SUCCESS;
 }
 
 /**
@@ -530,14 +363,9 @@ IsValidTimestamp (
                               structures which is used to pass a list of X.509
                               certificates of trusted timestamp signers.
 
-  @retval  EFI_SUCCESS             The PKCS7 signedData is revoked.
-  @retval  EFI_SECURITY_VIOLATION  Fail to verify the signature in PKCS7 signedData.
-  @retval  EFI_INVALID_PARAMETER   SignedData is NULL or SignedDataSize is zero.
-                                   AllowedDb is NULL.
-                                   Content is not NULL and ContentSize is NULL.
-  @retval  EFI_NOT_FOUND           Content not found because InData is NULL and no
-                                   content embedded in PKCS7 signedData.
-  @retval  EFI_UNSUPPORTED         The PKCS7 signedData was not correctly formatted.
+  @retval EFI_SUCCESS             Revocation checks permit the trust check.
+  @retval EFI_SECURITY_VIOLATION  The signature is revoked.
+  @return Others                 Revocation could not be checked.
 
 **/
 EFI_STATUS
@@ -565,8 +393,9 @@ P7CheckRevocationByHash (
   UINT8               *Cert;
   UINTN               CertSize;
   EFI_TIME            RevocationTime;
+  BOOLEAN             Found;
 
-  Status          = EFI_SECURITY_VIOLATION;
+  Status          = EFI_SUCCESS;
   SigData         = NULL;
   RevokedCert     = NULL;
   RevokedCertSize = 0;
@@ -577,7 +406,7 @@ P7CheckRevocationByHash (
   // The signedData is revoked if the hash of content existed in RevokedDb
   //
   if (IsContentHashRevokedByHash (InHash, InHashSize, RevokedDb)) {
-    Status = EFI_SUCCESS;
+    Status = EFI_SECURITY_VIOLATION;
     goto _Exit;
   }
 
@@ -614,16 +443,9 @@ P7CheckRevocationByHash (
       //
       // The signedData was verified by one entry in Revoked Database
       //
-      Status = EFI_SUCCESS;
-      break;
+      Status = EFI_SECURITY_VIOLATION;
+      goto _Exit;
     }
-  }
-
-  if (!EFI_ERROR (Status)) {
-    //
-    // The signedData was revoked, since it was hit by RevokedDb
-    //
-    goto _Exit;
   }
 
   //
@@ -633,9 +455,10 @@ P7CheckRevocationByHash (
     goto _Exit;
   }
 
-  Pkcs7GetSigners (SignedData, SignedDataSize, &CertBuffer, &BufferLength, &TrustedCert, &TrustedCertLength);
-  if ((BufferLength == 0) || (CertBuffer == NULL)) {
-    Status = EFI_SUCCESS;
+  if (!Pkcs7GetSigners (SignedData, SignedDataSize, &CertBuffer, &BufferLength, &TrustedCert, &TrustedCertLength) ||
+      (BufferLength == 0) || (CertBuffer == NULL))
+  {
+    Status = EFI_SECURITY_VIOLATION;
     goto _Exit;
   }
 
@@ -651,17 +474,18 @@ P7CheckRevocationByHash (
     CertSize = (UINTN)ReadUnaligned32 ((UINT32 *)CertPtr);
     Cert     = (UINT8 *)CertPtr + sizeof (UINT32);
 
-    if (IsCertHashRevoked (Cert, CertSize, RevokedDb, &RevocationTime)) {
+    Status = FindRevokedHash (Cert, CertSize, RevokedDb, &Found, &RevocationTime);
+    if (EFI_ERROR (Status)) {
+      goto _Exit;
+    }
+
+    if (Found) {
       //
       // Check the timestamp signature and signing time to determine if p7 data can be trusted.
       //
-      Status = EFI_SUCCESS;
+      Status = EFI_SECURITY_VIOLATION;
       if (IsValidTimestamp (SignedData, SignedDataSize, TimeStampDb, &RevocationTime)) {
-        //
-        // Use EFI_NOT_READY to identify the P7Data is not revoked, because the timestamping
-        // occurred prior to the time of certificate revocation.
-        //
-        Status = EFI_NOT_READY;
+        Status = EFI_SUCCESS;
       }
 
       goto _Exit;
@@ -695,14 +519,9 @@ _Exit:
                               structures which is used to pass a list of X.509
                               certificates of trusted timestamp signers.
 
-  @retval  EFI_SUCCESS             The PKCS7 signedData is revoked.
-  @retval  EFI_SECURITY_VIOLATION  Fail to verify the signature in PKCS7 signedData.
-  @retval  EFI_INVALID_PARAMETER   SignedData is NULL or SignedDataSize is zero.
-                                   AllowedDb is NULL.
-                                   Content is not NULL and ContentSize is NULL.
-  @retval  EFI_NOT_FOUND           Content not found because InData is NULL and no
-                                   content embedded in PKCS7 signedData.
-  @retval  EFI_UNSUPPORTED         The PKCS7 signedData was not correctly formatted.
+  @retval EFI_SUCCESS             Revocation checks permit the trust check.
+  @retval EFI_SECURITY_VIOLATION  The signature is revoked.
+  @return Others                 Revocation could not be checked.
 
 **/
 EFI_STATUS
@@ -730,8 +549,9 @@ P7CheckRevocation (
   UINT8               *Cert;
   UINTN               CertSize;
   EFI_TIME            RevocationTime;
+  BOOLEAN             Found;
 
-  Status          = EFI_UNSUPPORTED;
+  Status          = EFI_SUCCESS;
   SigData         = NULL;
   RevokedCert     = NULL;
   RevokedCertSize = 0;
@@ -741,8 +561,13 @@ P7CheckRevocation (
   //
   // The signedData is revoked if the hash of content existed in RevokedDb
   //
-  if (IsContentHashRevoked (InData, InDataSize, RevokedDb)) {
-    Status = EFI_SUCCESS;
+  Status = FindRevokedHash (InData, InDataSize, RevokedDb, &Found, NULL);
+  if (EFI_ERROR (Status)) {
+    goto _Exit;
+  }
+
+  if (Found) {
+    Status = EFI_SECURITY_VIOLATION;
     goto _Exit;
   }
 
@@ -779,16 +604,9 @@ P7CheckRevocation (
       //
       // The signedData was verified by one entry in Revoked Database
       //
-      Status = EFI_SUCCESS;
-      break;
+      Status = EFI_SECURITY_VIOLATION;
+      goto _Exit;
     }
-  }
-
-  if (!EFI_ERROR (Status)) {
-    //
-    // The signedData was revoked, since it was hit by RevokedDb
-    //
-    goto _Exit;
   }
 
   //
@@ -798,9 +616,10 @@ P7CheckRevocation (
     goto _Exit;
   }
 
-  Pkcs7GetSigners (SignedData, SignedDataSize, &CertBuffer, &BufferLength, &TrustedCert, &TrustedCertLength);
-  if ((BufferLength == 0) || (CertBuffer == NULL)) {
-    Status = EFI_SUCCESS;
+  if (!Pkcs7GetSigners (SignedData, SignedDataSize, &CertBuffer, &BufferLength, &TrustedCert, &TrustedCertLength) ||
+      (BufferLength == 0) || (CertBuffer == NULL))
+  {
+    Status = EFI_SECURITY_VIOLATION;
     goto _Exit;
   }
 
@@ -816,17 +635,18 @@ P7CheckRevocation (
     CertSize = (UINTN)ReadUnaligned32 ((UINT32 *)CertPtr);
     Cert     = (UINT8 *)CertPtr + sizeof (UINT32);
 
-    if (IsCertHashRevoked (Cert, CertSize, RevokedDb, &RevocationTime)) {
+    Status = FindRevokedHash (Cert, CertSize, RevokedDb, &Found, &RevocationTime);
+    if (EFI_ERROR (Status)) {
+      goto _Exit;
+    }
+
+    if (Found) {
       //
       // Check the timestamp signature and signing time to determine if p7 data can be trusted.
       //
-      Status = EFI_SUCCESS;
+      Status = EFI_SECURITY_VIOLATION;
       if (IsValidTimestamp (SignedData, SignedDataSize, TimeStampDb, &RevocationTime)) {
-        //
-        // Use EFI_NOT_READY to identify the P7Data is not revoked, because the timestamping
-        // occurred prior to the time of certificate revocation.
-        //
-        Status = EFI_NOT_READY;
+        Status = EFI_SUCCESS;
       }
 
       goto _Exit;
@@ -1270,11 +1090,7 @@ VerifyBuffer (
                RevokedDb,
                TimeStampDb
                );
-    if (!EFI_ERROR (Status)) {
-      //
-      // The PKCS7 SignedData is revoked
-      //
-      Status = EFI_SECURITY_VIOLATION;
+    if (EFI_ERROR (Status)) {
       goto _Exit;
     }
   }
@@ -1423,11 +1239,8 @@ VerifySignature (
                TimeStampDb
                );
 
-    if (!EFI_ERROR (Status)) {
-      //
-      // The PKCS7 SignedData is revoked
-      //
-      return EFI_SECURITY_VIOLATION;
+    if (EFI_ERROR (Status)) {
+      return Status;
     }
   }
 
