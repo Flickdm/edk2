@@ -217,8 +217,21 @@ INF  OvmfPkg/VirtioSerialDxe/VirtioSerial.inf
 INF  OvmfPkg/VirtioInputDxe/VirtioInput.inf
 
 !if $(SECURE_BOOT_ENABLE) == TRUE
+!if $(AGILE_PROVIDER) == ONECRYPTO_SOURCE
   INF  OneCryptoPkg/OneCryptoBin/OneCryptoBinDxe.inf
   INF  OneCryptoPkg/OneCryptoLoaders/OneCryptoLoaderDxe.inf
+!elseif $(AGILE_PROVIDER) == ONECRYPTO_BINARY
+  FILE DRIVER = B4E86DC1-757B-4C9C-A0E2-F77E931B3B4B {
+    SECTION DXE_DEPEX = $(ONECRYPTO_BIN_DIR)/OneCryptoBinV2Dxe.depex
+    SECTION PE32 = $(ONECRYPTO_BIN_DIR)/OneCryptoBinV2Dxe.efi
+    SECTION UI = "OneCryptoBinV2Dxe"
+  }
+  FILE DRIVER = 158AB22D-E5B9-4D8A-98BD-35214B4619A8 {
+    SECTION DXE_DEPEX = $(ONECRYPTO_BIN_DIR)/OneCryptoLoaderV2Dxe.depex
+    SECTION PE32 = $(ONECRYPTO_BIN_DIR)/OneCryptoLoaderV2Dxe.efi
+    SECTION UI = "OneCryptoLoaderV2Dxe"
+  }
+!endif
   INF  SecurityPkg/VariableAuthenticated/SecureBootConfigDxe/SecureBootConfigDxe.inf
   INF  OvmfPkg/IgvmSecureBootDxe/IgvmSecureBootDxe.inf
 !endif

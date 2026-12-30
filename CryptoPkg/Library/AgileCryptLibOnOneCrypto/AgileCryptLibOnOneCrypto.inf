@@ -1,0 +1,28 @@
+## @file
+#  AgileCryptLib on the resident OneCrypto v2 boot-services provider.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION   = 0x00010005
+  BASE_NAME     = AgileCryptLibOnOneCrypto
+  FILE_GUID     = 2CAF0E80-F767-4E50-809D-B927180CEE16
+  MODULE_TYPE   = DXE_DRIVER
+  LIBRARY_CLASS = AgileCryptLib|DXE_DRIVER HOST_APPLICATION
+
+[Sources]
+  Forward.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  CryptoPkg/CryptoPkg.dec
+
+[LibraryClasses]
+  DebugLib
+  UefiBootServicesTableLib
+
+[Protocols]
+  gOneCryptoV2ProtocolGuid ## CONSUMES
+
+[Depex]
+  gOneCryptoV2ProtocolGuid

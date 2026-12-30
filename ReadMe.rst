@@ -34,6 +34,15 @@ From a Linux/WSL shell with the edk2 GCC build prerequisites installed::
   build -p OvmfPkg/OvmfPkgX64.dsc -a X64 -b RELEASE -t GCC \
     -D SECURE_BOOT_ENABLE=TRUE -D SMM_REQUIRE=TRUE
 
+Select ``-D AGILE_PROVIDER=DIRECT`` to link the OpenSSL source instance into
+that same verifier without packaging either OneCrypto driver. The default,
+``ONECRYPTO_SOURCE``, builds the two drivers. For a prebuilt trusted pair,
+select ``ONECRYPTO_BINARY`` and pass ``-D ONECRYPTO_BIN_DIR=<directory>``
+containing the matching OneCryptoBinV2Dxe and OneCryptoLoaderV2Dxe .efi and
+.depex files. Binary builds need only edk2 on PACKAGES_PATH; no provider
+checkout is used. Legacy BaseCryptLib calls still use the platform binding.
+There is no runtime fallback between modes.
+
 Keep stock edk2 first on the package path. To run the image verification
 policy tests against the source provider, then the protocol tests through
 the real v2 producer, loader, and forwarding code::
@@ -42,7 +51,7 @@ the real v2 producer, loader, and forwarding code::
     -m SecurityPkg/Library/DxeImageVerificationLib/GoogleTest/DxeImageVerificationLibGoogleTest.inf
   Build/SecurityPkg/HostTest/NOOPT_GCC/X64/DxeImageVerificationLibGoogleTest
   build -p OpensslPkg/Test/CryptoPkgHostUnitTest.dsc -a X64 -b NOOPT -t GCC \
-    -m OneCryptoPkg/Test/OneCryptoV2Host.inf
+    -m CryptoPkg/Test/UnitTest/Library/AgileCryptLib/OneCryptoV2Host.inf
   Build/CryptoPkg/HostTest/NOOPT_GCC/X64/OneCryptoV2UnitTestHost
 
 For a dispatch smoke test, boot the generated ``OVMF_CODE.fd`` read-only

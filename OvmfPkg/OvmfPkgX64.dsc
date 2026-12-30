@@ -15,6 +15,7 @@
 #
 ################################################################################
 [Defines]
+  DEFINE AGILE_PROVIDER = ONECRYPTO_SOURCE
   PLATFORM_NAME                  = Ovmf
   PLATFORM_GUID                  = 5a9e7754-d81b-49ea-85ad-69eaa7b1539b
   PLATFORM_VERSION               = 0.1
@@ -891,13 +892,21 @@
 
   MdeModulePkg/Core/RuntimeDxe/RuntimeDxe.inf
 
-!if $(SECURE_BOOT_ENABLE) == TRUE
+!if $(SECURE_BOOT_ENABLE) == TRUE && $(AGILE_PROVIDER) == ONECRYPTO_SOURCE
 !include OneCryptoPkg/OneCryptoV2Dxe.dsc.inc
 !endif
   MdeModulePkg/Universal/SecurityStubDxe/SecurityStubDxe.inf {
     <LibraryClasses>
 !if $(SECURE_BOOT_ENABLE) == TRUE
-      AgileCryptLib|OneCryptoPkg/Library/AgileCryptLibOnOneCrypto/AgileCryptLibOnOneCrypto.inf
+!if $(AGILE_PROVIDER) == DIRECT
+      AgileCryptLib|OpensslPkg/Library/AgileCryptLib/AgileCryptLib.inf
+      BaseCryptLib|OpensslPkg/Library/BaseCryptLib/BaseCryptLib.inf
+      OpensslLib|OpensslPkg/Library/OpensslLib/OpensslLibFull.inf
+!elseif $(AGILE_PROVIDER) == ONECRYPTO_SOURCE || $(AGILE_PROVIDER) == ONECRYPTO_BINARY
+      AgileCryptLib|CryptoPkg/Library/AgileCryptLibOnOneCrypto/AgileCryptLibOnOneCrypto.inf
+!else
+  !error AGILE_PROVIDER must be DIRECT, ONECRYPTO_SOURCE or ONECRYPTO_BINARY
+!endif
       NULL|SecurityPkg/Library/DxeImageVerificationLib/DxeImageVerificationLib.inf
 !endif
 !include OvmfPkg/Include/Dsc/OvmfTpmSecurityStub.dsc.inc
