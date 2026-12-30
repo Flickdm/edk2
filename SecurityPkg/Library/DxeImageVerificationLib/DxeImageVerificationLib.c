@@ -59,14 +59,14 @@ UINT8  mHashOidValue[] = {
 
 HASH_TABLE  mHash[] = {
  #ifndef DISABLE_SHA1_DEPRECATED_INTERFACES
-  { L"SHA1",   20, &mHashOidValue[0],  5, Sha1GetContextSize,   Sha1Init,   Sha1Update,   Sha1Final   },
+  { L"SHA1",   20, &mHashOidValue[0],  5, &gEfiHashAlgorithmSha1Guid },
  #else
-  { L"SHA1",   20, &mHashOidValue[0],  5, NULL,                 NULL,       NULL,         NULL        },
+  { L"SHA1",   20, &mHashOidValue[0],  5, NULL },
  #endif
-  { L"SHA224", 28, &mHashOidValue[5],  9, NULL,                 NULL,       NULL,         NULL        },
-  { L"SHA256", 32, &mHashOidValue[14], 9, Sha256GetContextSize, Sha256Init, Sha256Update, Sha256Final },
-  { L"SHA384", 48, &mHashOidValue[23], 9, Sha384GetContextSize, Sha384Init, Sha384Update, Sha384Final },
-  { L"SHA512", 64, &mHashOidValue[32], 9, Sha512GetContextSize, Sha512Init, Sha512Update, Sha512Final }
+  { L"SHA224", 28, &mHashOidValue[5],  9, NULL },
+  { L"SHA256", 32, &mHashOidValue[14], 9, &gEfiHashAlgorithmSha256Guid },
+  { L"SHA384", 48, &mHashOidValue[23], 9, &gEfiHashAlgorithmSha384Guid },
+  { L"SHA512", 64, &mHashOidValue[32], 9, &gEfiHashAlgorithmSha512Guid }
 };
 
 EFI_STRING  mHashTypeStr;
@@ -295,8 +295,7 @@ HashPeImage (
 {
   BOOLEAN                   Status;
   EFI_IMAGE_SECTION_HEADER  *Section;
-  VOID                      *HashCtx;
-  UINTN                     CtxSize;
+  AGILE_CRYPT_HASH_CONTEXT  *HashCtx;
   UINT8                     *HashBase;
   UINTN                     HashSize;
   UINTN                     SumOfBytesHashed;
@@ -347,18 +346,7 @@ HashPeImage (
   }
 
   mHashTypeStr = mHash[HashAlg].Name;
-  CtxSize      = mHash[HashAlg].GetContextSize ();
-
-  HashCtx = AllocatePool (CtxSize);
-  if (HashCtx == NULL) {
-    return FALSE;
-  }
-
-  // 1.  Load the image header into memory.
-
-  // 2.  Initialize a SHA hash context.
-  Status = mHash[HashAlg].HashInit (HashCtx);
-
+  Status       = !EFI_ERROR (AgileCryptHashNew (mHash[HashAlg].Algorithm, &HashCtx));
   if (!Status) {
     goto Done;
   }
@@ -393,7 +381,7 @@ HashPeImage (
     goto Done;
   }
 
-  Status = mHash[HashAlg].HashUpdate (HashCtx, HashBase, HashSize);
+  Status = !EFI_ERROR (AgileCryptHashUpdate (HashCtx, HashBase, HashSize));
   if (!Status) {
     goto Done;
   }
@@ -421,7 +409,7 @@ HashPeImage (
     }
 
     if (HashSize != 0) {
-      Status = mHash[HashAlg].HashUpdate (HashCtx, HashBase, HashSize);
+      Status = !EFI_ERROR (AgileCryptHashUpdate (HashCtx, HashBase, HashSize));
       if (!Status) {
         goto Done;
       }
@@ -445,7 +433,7 @@ HashPeImage (
     }
 
     if (HashSize != 0) {
-      Status = mHash[HashAlg].HashUpdate (HashCtx, HashBase, HashSize);
+      Status = !EFI_ERROR (AgileCryptHashUpdate (HashCtx, HashBase, HashSize));
       if (!Status) {
         goto Done;
       }
@@ -470,7 +458,7 @@ HashPeImage (
     }
 
     if (HashSize != 0) {
-      Status = mHash[HashAlg].HashUpdate (HashCtx, HashBase, HashSize);
+      Status = !EFI_ERROR (AgileCryptHashUpdate (HashCtx, HashBase, HashSize));
       if (!Status) {
         goto Done;
       }
@@ -545,7 +533,7 @@ HashPeImage (
     HashBase = mImageBase + Section->PointerToRawData;
     HashSize = (UINTN)Section->SizeOfRawData;
 
-    Status = mHash[HashAlg].HashUpdate (HashCtx, HashBase, HashSize);
+    Status = !EFI_ERROR (AgileCryptHashUpdate (HashCtx, HashBase, HashSize));
     if (!Status) {
       goto Done;
     }
@@ -581,7 +569,7 @@ HashPeImage (
     if (mImageSize > CertSize + SumOfBytesHashed) {
       HashSize = (UINTN)(mImageSize - CertSize - SumOfBytesHashed);
 
-      Status = mHash[HashAlg].HashUpdate (HashCtx, HashBase, HashSize);
+      Status = !EFI_ERROR (AgileCryptHashUpdate (HashCtx, HashBase, HashSize));
       if (!Status) {
         goto Done;
       }
@@ -591,11 +579,11 @@ HashPeImage (
     }
   }
 
-  Status = mHash[HashAlg].HashFinal (HashCtx, mImageDigest);
+  Status = !EFI_ERROR (AgileCryptHashFinal (HashCtx, mImageDigest, &mImageDigestSize));
 
 Done:
   if (HashCtx != NULL) {
-    FreePool (HashCtx);
+    AgileCryptHashFree (HashCtx);
   }
 
   if (SectionHeader != NULL) {
@@ -858,29 +846,22 @@ IsCertHashFoundInDbx (
   UINTN               CertHashCount;
   UINTN               Index;
   UINT32              HashAlg;
-  VOID                *HashCtx;
+  AGILE_CRYPT_CERTIFICATE  Cert;
+  UINTN                   DigestSize;
   UINT8               CertDigest[MAX_DIGEST_SIZE];
   UINT8               *DbxCertHash;
   UINTN               SiglistHeaderSize;
-  UINT8               *TBSCert;
-  UINTN               TBSCertSize;
 
   Status   = EFI_ABORTED;
   *IsFound = FALSE;
   DbxList  = SignatureList;
   DbxSize  = SignatureListSize;
-  HashCtx  = NULL;
+  Cert.Data = Certificate;
+  Cert.Size = CertSize;
   HashAlg  = HASHALG_MAX;
 
   if ((RevocationTime == NULL) || (DbxList == NULL)) {
     return EFI_INVALID_PARAMETER;
-  }
-
-  //
-  // Retrieve the TBSCertificate from the X.509 Certificate.
-  //
-  if (!X509GetTBSCert (Certificate, CertSize, &TBSCert, &TBSCertSize)) {
-    return Status;
   }
 
   while ((DbxSize > 0) && (SignatureListSize >= (UINTN)DbxList->SignatureListSize)) {
@@ -902,30 +883,15 @@ IsCertHashFoundInDbx (
     //
     // Calculate the hash value of current TBSCertificate for comparision.
     //
-    if (mHash[HashAlg].GetContextSize == NULL) {
-      goto Done;
+    DigestSize = sizeof (CertDigest);
+    Status = AgileCryptX509GetTbsDigest (&Cert, mHash[HashAlg].Algorithm, CertDigest, &DigestSize);
+    if (EFI_ERROR (Status)) {
+      return Status;
     }
 
-    ZeroMem (CertDigest, MAX_DIGEST_SIZE);
-    HashCtx = AllocatePool (mHash[HashAlg].GetContextSize ());
-    if (HashCtx == NULL) {
-      goto Done;
+    if (DigestSize != mHash[HashAlg].DigestLength) {
+      return EFI_DEVICE_ERROR;
     }
-
-    if (!mHash[HashAlg].HashInit (HashCtx)) {
-      goto Done;
-    }
-
-    if (!mHash[HashAlg].HashUpdate (HashCtx, TBSCert, TBSCertSize)) {
-      goto Done;
-    }
-
-    if (!mHash[HashAlg].HashFinal (HashCtx, CertDigest)) {
-      goto Done;
-    }
-
-    FreePool (HashCtx);
-    HashCtx = NULL;
 
     SiglistHeaderSize = sizeof (EFI_SIGNATURE_LIST) + DbxList->SignatureHeaderSize;
     CertHash          = (EFI_SIGNATURE_DATA *)((UINT8 *)DbxList + SiglistHeaderSize);
@@ -959,10 +925,6 @@ IsCertHashFoundInDbx (
   Status = EFI_SUCCESS;
 
 Done:
-  if (HashCtx != NULL) {
-    FreePool (HashCtx);
-  }
-
   return Status;
 }
 
@@ -1232,6 +1194,21 @@ Done:
   return VerifyStatus;
 }
 
+STATIC
+EFI_STATUS
+VerifyImageWithAnchor (
+  IN CONST UINT8  *AuthData,
+  IN UINTN        AuthDataSize,
+  IN CONST UINT8  *RootCert,
+  IN UINTN        RootCertSize
+  )
+{
+  CONST AGILE_CRYPT_CERTIFICATE     Anchor  = { RootCert, RootCertSize };
+  CONST AGILE_CRYPT_VERIFY_OPTIONS  Options = { AGILE_CRYPT_VERIFY_OPTIONS_REVISION, &Anchor, 1 };
+
+  return AgileCryptAuthenticodeVerify (AuthData, AuthDataSize, mImageDigest, mImageDigestSize, &Options, NULL);
+}
+
 /**
   Check whether the image signature is forbidden by the forbidden database (dbx).
   The image is forbidden to load if any certificates for signing are revoked before signing time.
@@ -1331,17 +1308,9 @@ IsForbiddenByDbx (
         RootCert     = CertData->SignatureData;
         RootCertSize = CertList->SignatureSize - sizeof (EFI_GUID);
 
-        //
-        // Call AuthenticodeVerify library to Verify Authenticode struct.
-        //
-        IsForbidden = AuthenticodeVerify (
-                        AuthData,
-                        AuthDataSize,
-                        RootCert,
-                        RootCertSize,
-                        mImageDigest,
-                        mImageDigestSize
-                        );
+        Status = VerifyImageWithAnchor (AuthData, AuthDataSize, RootCert, RootCertSize);
+        // Only a completed verification that did not match rules out this dbx anchor.
+        IsForbidden = (Status != EFI_SECURITY_VIOLATION);
         if (IsForbidden) {
           DEBUG ((DEBUG_INFO, "DxeImageVerificationLib: Image is signed but signature is forbidden by DBX.\n"));
           goto Done;
@@ -1397,6 +1366,7 @@ IsForbiddenByDbx (
       // not be valid in such situation.
       //
       IsForbidden = TRUE;
+      goto Done;
     } else if (IsFound) {
       //
       // Found Cert in dbx successfully. Check the timestamp signature and
@@ -1536,17 +1506,8 @@ IsAllowedByDb (
         RootCert     = CertData->SignatureData;
         RootCertSize = CertList->SignatureSize - sizeof (EFI_GUID);
 
-        //
-        // Call AuthenticodeVerify library to Verify Authenticode struct.
-        //
-        VerifyStatus = AuthenticodeVerify (
-                         AuthData,
-                         AuthDataSize,
-                         RootCert,
-                         RootCertSize,
-                         mImageDigest,
-                         mImageDigestSize
-                         );
+        Status = VerifyImageWithAnchor (AuthData, AuthDataSize, RootCert, RootCertSize);
+        VerifyStatus = (Status == EFI_SUCCESS);
         if (VerifyStatus) {
           //
           // The image is signed and its signature is found in 'db'.
@@ -1858,7 +1819,7 @@ DxeImageVerificationHandler (
     HashAlg = sizeof (mHash) / sizeof (HASH_TABLE);
     while (HashAlg > 0) {
       HashAlg--;
-      if ((mHash[HashAlg].GetContextSize == NULL) || (mHash[HashAlg].HashInit == NULL) || (mHash[HashAlg].HashUpdate == NULL) || (mHash[HashAlg].HashFinal == NULL)) {
+      if (mHash[HashAlg].Algorithm == NULL) {
         continue;
       }
 
