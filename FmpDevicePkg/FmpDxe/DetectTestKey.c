@@ -8,6 +8,8 @@
 **/
 
 #include "FmpDxe.h"
+#include <Library/AgileCryptLib.h>
+#include <Protocol/Hash.h>
 
 /**
   Check to see if any of the keys in PcdFmpDevicePkcs7CertBufferXdr matches
@@ -24,20 +26,20 @@ DetectTestKey (
   VOID
   )
 {
-  BOOLEAN  TestKeyUsed;
-  UINTN    PublicKeyDataLength;
-  UINT8    *PublicKeyDataXdr;
-  UINT8    *PublicKeyDataXdrEnd;
-  VOID     *HashContext;
-  UINT8    Digest[SHA256_DIGEST_SIZE];
-  UINTN    TestKeyDigestSize;
+  BOOLEAN          TestKeyUsed;
+  UINTN            PublicKeyDataLength;
+  UINT8            *PublicKeyDataXdr;
+  UINT8            *PublicKeyDataXdrEnd;
+  EFI_SHA256_HASH  Digest;
+  UINTN            DigestSize;
+  UINTN            TestKeyDigestSize;
 
   //
   // If PcdFmpDeviceTestKeySha256Digest is not exactly SHA256_DIGEST_SIZE bytes,
   // then skip the test key detection.
   //
   TestKeyDigestSize = PcdGetSize (PcdFmpDeviceTestKeySha256Digest);
-  if (TestKeyDigestSize != SHA256_DIGEST_SIZE) {
+  if (TestKeyDigestSize != sizeof (Digest)) {
     return;
   }
 
@@ -56,14 +58,6 @@ DetectTestKey (
   PublicKeyDataXdrEnd = PublicKeyDataXdr + PcdGetSize (PcdFmpDevicePkcs7CertBufferXdr);
   if ((PublicKeyDataXdr == NULL) || (PublicKeyDataXdr == PublicKeyDataXdrEnd)) {
     return;
-  }
-
-  //
-  // Allocate hash context buffer required for SHA 256
-  //
-  HashContext = AllocatePool (Sha256GetContextSize ());
-  if (HashContext == NULL) {
-    TestKeyUsed = TRUE;
   }
 
   //
@@ -96,18 +90,10 @@ DetectTestKey (
     // Hash public key from PcdFmpDevicePkcs7CertBufferXdr using SHA256.
     // If error occurs computing SHA256, then assume test key is in use.
     //
-    ZeroMem (Digest, SHA256_DIGEST_SIZE);
-    if (!Sha256Init (HashContext)) {
-      TestKeyUsed = TRUE;
-      break;
-    }
-
-    if (!Sha256Update (HashContext, PublicKeyDataXdr, PublicKeyDataLength)) {
-      TestKeyUsed = TRUE;
-      break;
-    }
-
-    if (!Sha256Final (HashContext, Digest)) {
+    DigestSize = sizeof (Digest);
+    if (EFI_ERROR (AgileCryptHashAll (&gEfiHashAlgorithmSha256Guid, PublicKeyDataXdr, PublicKeyDataLength, Digest, &DigestSize)) ||
+        (DigestSize != sizeof (Digest)))
+    {
       TestKeyUsed = TRUE;
       break;
     }
@@ -115,7 +101,7 @@ DetectTestKey (
     //
     // Check if SHA256 hash of public key matches SHA256 hash of test key
     //
-    if (CompareMem (Digest, PcdGetPtr (PcdFmpDeviceTestKeySha256Digest), SHA256_DIGEST_SIZE) == 0) {
+    if (CompareMem (Digest, PcdGetPtr (PcdFmpDeviceTestKeySha256Digest), sizeof (Digest)) == 0) {
       TestKeyUsed = TRUE;
       break;
     }
@@ -125,14 +111,6 @@ DetectTestKey (
     //
     PublicKeyDataXdr += PublicKeyDataLength;
     PublicKeyDataXdr  = (UINT8 *)ALIGN_POINTER (PublicKeyDataXdr, sizeof (UINT32));
-  }
-
-  //
-  // Free hash context buffer required for SHA 256
-  //
-  if (HashContext != NULL) {
-    FreePool (HashContext);
-    HashContext = NULL;
   }
 
   //
