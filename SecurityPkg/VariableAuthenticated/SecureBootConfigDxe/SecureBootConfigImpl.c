@@ -13,6 +13,8 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
 #include <Protocol/HiiPopup.h>
 #include <Protocol/RealTimeClock.h>
 #include <Library/BaseCryptLib.h>
+#include <Library/AgileCryptLib.h>
+#include <Protocol/Hash.h>
 #include <Library/SecureBootVariableLib.h>
 #include <Library/SecureBootVariableProvisionLib.h>
 
@@ -72,10 +74,10 @@ UINT8  mHashOidValue[] = {
 };
 
 HASH_TABLE  mHash[] = {
-  { L"SHA224", 28, &mHashOidValue[13], 9, NULL,                 NULL,       NULL,         NULL        },
-  { L"SHA256", 32, &mHashOidValue[22], 9, Sha256GetContextSize, Sha256Init, Sha256Update, Sha256Final },
-  { L"SHA384", 48, &mHashOidValue[31], 9, Sha384GetContextSize, Sha384Init, Sha384Update, Sha384Final },
-  { L"SHA512", 64, &mHashOidValue[40], 9, Sha512GetContextSize, Sha512Init, Sha512Update, Sha512Final }
+  { L"SHA224", 28, &mHashOidValue[13], 9, NULL },
+  { L"SHA256", 32, &mHashOidValue[22], 9, &gEfiHashAlgorithmSha256Guid },
+  { L"SHA384", 48, &mHashOidValue[31], 9, &gEfiHashAlgorithmSha384Guid },
+  { L"SHA512", 64, &mHashOidValue[40], 9, &gEfiHashAlgorithmSha512Guid }
 };
 
 //
@@ -1147,64 +1149,19 @@ CalculateCertHash (
   OUT UINT8   *CertHash
   )
 {
-  BOOLEAN  Status;
-  VOID     *HashCtx;
-  UINTN    CtxSize;
-  UINT8    *TBSCert;
-  UINTN    TBSCertSize;
+  UINT8  *TBSCert;
+  UINTN  TBSCertSize;
+  UINTN  DigestSize;
 
-  HashCtx = NULL;
-  Status  = FALSE;
-
-  if (HashAlg >= HASHALG_MAX) {
+  if ((HashAlg >= HASHALG_MAX) || (mHash[HashAlg].Algorithm == NULL) ||
+      !X509GetTBSCert (CertData, CertSize, &TBSCert, &TBSCertSize))
+  {
     return FALSE;
   }
 
-  //
-  // Retrieve the TBSCertificate for Hash Calculation.
-  //
-  if (!X509GetTBSCert (CertData, CertSize, &TBSCert, &TBSCertSize)) {
-    return FALSE;
-  }
-
-  //
-  // 1. Initialize context of hash.
-  //
-  CtxSize = mHash[HashAlg].GetContextSize ();
-  HashCtx = AllocatePool (CtxSize);
-  if (HashCtx == NULL) {
-    ASSERT (HashCtx != NULL);
-    return FALSE;
-  }
-
-  //
-  // 2. Initialize a hash context.
-  //
-  Status = mHash[HashAlg].HashInit (HashCtx);
-  if (!Status) {
-    goto Done;
-  }
-
-  //
-  // 3. Calculate the hash.
-  //
-  Status = mHash[HashAlg].HashUpdate (HashCtx, TBSCert, TBSCertSize);
-  if (!Status) {
-    goto Done;
-  }
-
-  //
-  // 4. Get the hash result.
-  //
-  ZeroMem (CertHash, mHash[HashAlg].DigestLength);
-  Status = mHash[HashAlg].HashFinal (HashCtx, CertHash);
-
-Done:
-  if (HashCtx != NULL) {
-    FreePool (HashCtx);
-  }
-
-  return Status;
+  DigestSize = mHash[HashAlg].DigestLength;
+  return !EFI_ERROR (AgileCryptHashAll (mHash[HashAlg].Algorithm, TBSCert, TBSCertSize, CertHash, &DigestSize)) &&
+         (DigestSize == mHash[HashAlg].DigestLength);
 }
 
 /**
@@ -1457,6 +1414,7 @@ EnrollX509HashtoSigDB (
   ASSERT (X509Data != NULL);
 
   if (!CalculateCertHash (X509Data, X509DataSize, HashAlg, CertHash)) {
+    Status = EFI_ABORTED;
     goto ON_EXIT;
   }
 
@@ -1844,8 +1802,8 @@ HashPeImage (
 {
   BOOLEAN                   Status;
   EFI_IMAGE_SECTION_HEADER  *Section;
-  VOID                      *HashCtx;
-  UINTN                     CtxSize;
+  AGILE_CRYPT_HASH_CONTEXT  *HashCtx;
+  UINTN                     DigestSize;
   UINT8                     *HashBase;
   UINTN                     HashSize;
   UINTN                     SumOfBytesHashed;
@@ -1886,19 +1844,7 @@ HashPeImage (
       return FALSE;
   }
 
-  CtxSize = mHash[HashAlg].GetContextSize ();
-
-  HashCtx = AllocatePool (CtxSize);
-  if (HashCtx == NULL) {
-    ASSERT (HashCtx != NULL);
-    goto Done;
-  }
-
-  // 1.  Load the image header into memory.
-
-  // 2.  Initialize a SHA hash context.
-  Status = mHash[HashAlg].HashInit (HashCtx);
-  if (!Status) {
+  if (EFI_ERROR (AgileCryptHashNew (mHash[HashAlg].Algorithm, &HashCtx))) {
     goto Done;
   }
 
@@ -1924,7 +1870,7 @@ HashPeImage (
     HashSize = (UINTN)(&mNtHeader.Pe32Plus->OptionalHeader.CheckSum) - (UINTN)HashBase;
   }
 
-  Status = mHash[HashAlg].HashUpdate (HashCtx, HashBase, HashSize);
+  Status = !EFI_ERROR (AgileCryptHashUpdate (HashCtx, HashBase, HashSize));
   if (!Status) {
     goto Done;
   }
@@ -1948,7 +1894,7 @@ HashPeImage (
     HashSize = (UINTN)(&mNtHeader.Pe32Plus->OptionalHeader.DataDirectory[EFI_IMAGE_DIRECTORY_ENTRY_SECURITY]) - (UINTN)HashBase;
   }
 
-  Status = mHash[HashAlg].HashUpdate (HashCtx, HashBase, HashSize);
+  Status = !EFI_ERROR (AgileCryptHashUpdate (HashCtx, HashBase, HashSize));
   if (!Status) {
     goto Done;
   }
@@ -1971,7 +1917,7 @@ HashPeImage (
     HashSize = mNtHeader.Pe32Plus->OptionalHeader.SizeOfHeaders - ((UINTN)(&mNtHeader.Pe32Plus->OptionalHeader.DataDirectory[EFI_IMAGE_DIRECTORY_ENTRY_SECURITY + 1]) - (UINTN)mImageBase);
   }
 
-  Status = mHash[HashAlg].HashUpdate (HashCtx, HashBase, HashSize);
+  Status = !EFI_ERROR (AgileCryptHashUpdate (HashCtx, HashBase, HashSize));
   if (!Status) {
     goto Done;
   }
@@ -2039,7 +1985,7 @@ HashPeImage (
     HashBase = mImageBase + Section->PointerToRawData;
     HashSize = (UINTN)Section->SizeOfRawData;
 
-    Status = mHash[HashAlg].HashUpdate (HashCtx, HashBase, HashSize);
+    Status = !EFI_ERROR (AgileCryptHashUpdate (HashCtx, HashBase, HashSize));
     if (!Status) {
       goto Done;
     }
@@ -2073,18 +2019,17 @@ HashPeImage (
                          SumOfBytesHashed);
     }
 
-    Status = mHash[HashAlg].HashUpdate (HashCtx, HashBase, HashSize);
+    Status = !EFI_ERROR (AgileCryptHashUpdate (HashCtx, HashBase, HashSize));
     if (!Status) {
       goto Done;
     }
   }
 
-  Status = mHash[HashAlg].HashFinal (HashCtx, mImageDigest);
+  DigestSize = mImageDigestSize;
+  Status     = !EFI_ERROR (AgileCryptHashFinal (HashCtx, mImageDigest, &DigestSize)) && (DigestSize == mImageDigestSize);
 
 Done:
-  if (HashCtx != NULL) {
-    FreePool (HashCtx);
-  }
+  AgileCryptHashFree (HashCtx);
 
   if (SectionHeader != NULL) {
     FreePool (SectionHeader);
@@ -2329,7 +2274,7 @@ EnrollImageSignatureToSigDB (
     HashAlg = sizeof (mHash) / sizeof (HASH_TABLE);
     while (HashAlg > 0) {
       HashAlg--;
-      if ((mHash[HashAlg].GetContextSize == NULL) || (mHash[HashAlg].HashInit == NULL) || (mHash[HashAlg].HashUpdate == NULL) || (mHash[HashAlg].HashFinal == NULL)) {
+      if (mHash[HashAlg].Algorithm == NULL) {
         continue;
       }
 

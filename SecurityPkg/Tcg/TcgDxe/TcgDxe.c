@@ -46,7 +46,8 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
 #include <Library/UefiLib.h>
 #include <Library/ReportStatusCodeLib.h>
 #include <Library/Tpm12CommandLib.h>
-#include <Library/BaseCryptLib.h>
+#include <Library/AgileCryptLib.h>
+#include <Protocol/Hash.h>
 
 #define TCG_DXE_DATA_FROM_THIS(this)  \
   BASE_CR (this, TCG_DXE_DATA, TcgProtocol)
@@ -264,8 +265,7 @@ TcgDxeStatusCheck (
 }
 
 /**
-Single function calculates SHA1 digest value for all raw data. It
-combines Sha1Init(), Sha1Update() and Sha1Final().
+Single function calculates SHA1 digest value for all raw data.
 
 @param[in]  Data          Raw data to be digested.
 @param[in]  DataLen       Size of the raw data.
@@ -281,23 +281,10 @@ TpmCommHashAll (
   OUT       TPM_DIGEST  *Digest
   )
 {
-  VOID   *Sha1Ctx;
-  UINTN  CtxSize;
+  UINTN  DigestSize;
 
-  CtxSize = Sha1GetContextSize ();
-  Sha1Ctx = AllocatePool (CtxSize);
-  if (Sha1Ctx == NULL) {
-    ASSERT (Sha1Ctx != NULL);
-    return EFI_OUT_OF_RESOURCES;
-  }
-
-  Sha1Init (Sha1Ctx);
-  Sha1Update (Sha1Ctx, Data, DataLen);
-  Sha1Final (Sha1Ctx, (UINT8 *)Digest);
-
-  FreePool (Sha1Ctx);
-
-  return EFI_SUCCESS;
+  DigestSize = sizeof (*Digest);
+  return AgileCryptHashAll (&gEfiHashAlgorithmSha1Guid, Data, DataLen, Digest, &DigestSize);
 }
 
 /**
@@ -329,36 +316,38 @@ TcgDxeHashAll (
   IN OUT  UINT8             **HashedDataResult
   )
 {
-  if ((HashedDataLen == NULL) || (HashedDataResult == NULL)) {
+  TPM_DIGEST  Digest;
+  EFI_STATUS  Status;
+  BOOLEAN     AllocateResult;
+
+  if ((HashedDataLen == NULL) || (HashedDataResult == NULL) || (HashDataLen > MAX_UINTN)) {
     return EFI_INVALID_PARAMETER;
   }
 
   switch (AlgorithmId) {
     case TPM_ALG_SHA:
-      if (*HashedDataLen == 0) {
-        *HashedDataLen    = sizeof (TPM_DIGEST);
-        *HashedDataResult = AllocatePool ((UINTN)*HashedDataLen);
-        if (*HashedDataResult == NULL) {
-          return EFI_OUT_OF_RESOURCES;
-        }
-      }
-
-      if (*HashedDataLen < sizeof (TPM_DIGEST)) {
-        *HashedDataLen = sizeof (TPM_DIGEST);
+      if ((*HashedDataLen != 0) && (*HashedDataLen < sizeof (Digest))) {
+        *HashedDataLen = sizeof (Digest);
         return EFI_BUFFER_TOO_SMALL;
       }
 
-      *HashedDataLen = sizeof (TPM_DIGEST);
-
-      if (*HashedDataResult == NULL) {
-        *HashedDataResult = AllocatePool ((UINTN)*HashedDataLen);
+      AllocateResult = (*HashedDataLen == 0) || (*HashedDataResult == NULL);
+      Status         = TpmCommHashAll (HashData, (UINTN)HashDataLen, &Digest);
+      if (EFI_ERROR (Status)) {
+        return Status;
       }
 
-      return TpmCommHashAll (
-               HashData,
-               (UINTN)HashDataLen,
-               (TPM_DIGEST *)*HashedDataResult
-               );
+      *HashedDataLen = sizeof (Digest);
+      if (AllocateResult) {
+        *HashedDataResult = AllocateCopyPool (sizeof (Digest), &Digest);
+        if (*HashedDataResult == NULL) {
+          return EFI_OUT_OF_RESOURCES;
+        }
+      } else {
+        CopyMem (*HashedDataResult, &Digest, sizeof (Digest));
+      }
+
+      return EFI_SUCCESS;
     default:
       return EFI_UNSUPPORTED;
   }

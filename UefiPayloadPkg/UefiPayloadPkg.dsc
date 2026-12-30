@@ -1022,7 +1022,10 @@
 !endif
 
 !if $(SECURE_BOOT_ENABLE) == TRUE
-  SecurityPkg/VariableAuthenticated/SecureBootConfigDxe/SecureBootConfigDxe.inf
+  SecurityPkg/VariableAuthenticated/SecureBootConfigDxe/SecureBootConfigDxe.inf {
+    <LibraryClasses>
+!include CryptoPkg/AgileCryptDxe.dsc.inc
+  }
 !endif
 
   MdeModulePkg/Universal/BdsDxe/BdsDxe.inf
@@ -1052,6 +1055,7 @@
       # PCDs and include files.
       !include BaseTools/Source/Python/Pkcs7Sign/TestRoot.cer.gFmpDevicePkgTokenSpaceGuid.PcdFmpDevicePkcs7CertBufferXdr.inc
     <LibraryClasses>
+!include CryptoPkg/AgileCryptDxe.dsc.inc
 !if $(BOOTLOADER) == "COREBOOT"
       FmpDeviceLib|UefiPayloadPkg/Library/FmpDeviceSmmLib/FmpDeviceSmmLib.inf
 !else

@@ -50,6 +50,7 @@ FmpDevicePkg/FmpDxe/FmpDxe.inf {
       !include BaseTools/Source/Python/Pkcs7Sign/TestRoot.cer.gFmpDevicePkgTokenSpaceGuid.PcdFmpDevicePkcs7CertBufferXdr.inc
 
     <LibraryClasses>
+!include CryptoPkg/AgileCryptDxe.dsc.inc
       #
       # Generic libraries that are used "as is" by all FMP modules
       #

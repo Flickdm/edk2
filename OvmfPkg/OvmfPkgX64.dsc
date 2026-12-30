@@ -88,6 +88,14 @@
   DEFINE UP_CPU_PEI_GUID  = 280251c4-1d09-4035-9062-839acb5f18c1
   DEFINE UP_CPU_DXE_GUID  = 6490f1c5-ebcc-4665-8892-0075b9bb49b7
 
+!if $(SECURE_BOOT_ENABLE) == TRUE
+!if $(AGILE_PROVIDER) == ONECRYPTO_SOURCE || $(AGILE_PROVIDER) == ONECRYPTO_BINARY
+  DEFINE AGILE_DXE_USE_ONECRYPTO = TRUE
+!elseif $(AGILE_PROVIDER) != DIRECT
+  !error AGILE_PROVIDER must be DIRECT, ONECRYPTO_SOURCE or ONECRYPTO_BINARY
+!endif
+!endif
+
 !include OvmfPkg/Include/Dsc/OvmfPkg.dsc.inc
 
 [BuildOptions]
@@ -898,15 +906,7 @@
   MdeModulePkg/Universal/SecurityStubDxe/SecurityStubDxe.inf {
     <LibraryClasses>
 !if $(SECURE_BOOT_ENABLE) == TRUE
-!if $(AGILE_PROVIDER) == DIRECT
-      AgileCryptLib|OpensslPkg/Library/AgileCryptLib/AgileCryptLib.inf
-      BaseCryptLib|OpensslPkg/Library/BaseCryptLib/BaseCryptLib.inf
-      OpensslLib|OpensslPkg/Library/OpensslLib/OpensslLibFull.inf
-!elseif $(AGILE_PROVIDER) == ONECRYPTO_SOURCE || $(AGILE_PROVIDER) == ONECRYPTO_BINARY
-      AgileCryptLib|CryptoPkg/Library/AgileCryptLibOnOneCrypto/AgileCryptLibOnOneCrypto.inf
-!else
-  !error AGILE_PROVIDER must be DIRECT, ONECRYPTO_SOURCE or ONECRYPTO_BINARY
-!endif
+!include CryptoPkg/AgileCryptDxe.dsc.inc
       NULL|SecurityPkg/Library/DxeImageVerificationLib/DxeImageVerificationLib.inf
 !endif
 !include OvmfPkg/Include/Dsc/OvmfTpmSecurityStub.dsc.inc
@@ -1066,7 +1066,10 @@
 !include OvmfPkg/Include/Dsc/OvmfOptHwComponents.dsc.inc
 
 !if $(SECURE_BOOT_ENABLE) == TRUE
-  SecurityPkg/VariableAuthenticated/SecureBootConfigDxe/SecureBootConfigDxe.inf
+  SecurityPkg/VariableAuthenticated/SecureBootConfigDxe/SecureBootConfigDxe.inf {
+    <LibraryClasses>
+!include CryptoPkg/AgileCryptDxe.dsc.inc
+  }
   OvmfPkg/IgvmSecureBootDxe/IgvmSecureBootDxe.inf
   OvmfPkg/EnrollDefaultKeys/EnrollDefaultKeys.inf
 !endif

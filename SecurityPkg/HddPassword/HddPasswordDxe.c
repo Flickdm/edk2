@@ -9,6 +9,8 @@
 **/
 
 #include "HddPasswordDxe.h"
+#include <Library/AgileCryptLib.h>
+#include <Protocol/Hash.h>
 #include <Library/VariablePolicyHelperLib.h>
 
 EFI_GUID    mHddPasswordVendorGuid          = HDD_PASSWORD_CONFIG_GUID;
@@ -552,54 +554,27 @@ GenerateCredential (
   OUT  UINT8     *Credential
   )
 {
-  BOOLEAN  Status;
-  UINTN    HashSize;
-  VOID     *Hash;
-  VOID     *HashData;
+  AGILE_CRYPT_HASH_CONTEXT  *Hash;
+  EFI_STATUS                Status;
+  UINTN                     DigestSize;
 
-  Hash     = NULL;
-  HashData = NULL;
-  Status   = FALSE;
-
-  HashSize = Sha256GetContextSize ();
-  Hash     = AllocateZeroPool (HashSize);
-  ASSERT (Hash != NULL);
-  if (Hash == NULL) {
-    goto Done;
+  Status = AgileCryptHashNew (&gEfiHashAlgorithmSha256Guid, &Hash);
+  if (EFI_ERROR (Status)) {
+    return FALSE;
   }
 
-  Status = Sha256Init (Hash);
-  if (!Status) {
-    goto Done;
+  DigestSize = SHA256_DIGEST_SIZE;
+  Status     = AgileCryptHashUpdate (Hash, SaltValue, PASSWORD_SALT_SIZE);
+  if (!EFI_ERROR (Status)) {
+    Status = AgileCryptHashUpdate (Hash, Buffer, BufferSize);
   }
 
-  HashData = AllocateZeroPool (PASSWORD_SALT_SIZE + BufferSize);
-  ASSERT (HashData != NULL);
-  if (HashData == NULL) {
-    goto Done;
+  if (!EFI_ERROR (Status)) {
+    Status = AgileCryptHashFinal (Hash, Credential, &DigestSize);
   }
 
-  CopyMem (HashData, SaltValue, PASSWORD_SALT_SIZE);
-  CopyMem ((UINT8 *)HashData + PASSWORD_SALT_SIZE, Buffer, BufferSize);
-
-  Status = Sha256Update (Hash, HashData, PASSWORD_SALT_SIZE + BufferSize);
-  if (!Status) {
-    goto Done;
-  }
-
-  Status = Sha256Final (Hash, Credential);
-
-Done:
-  if (Hash != NULL) {
-    FreePool (Hash);
-  }
-
-  if (HashData != NULL) {
-    ZeroMem (HashData, PASSWORD_SALT_SIZE + BufferSize);
-    FreePool (HashData);
-  }
-
-  return Status;
+  AgileCryptHashFree (Hash);
+  return !EFI_ERROR (Status) && (DigestSize == SHA256_DIGEST_SIZE);
 }
 
 /**

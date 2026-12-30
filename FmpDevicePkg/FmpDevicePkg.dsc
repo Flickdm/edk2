@@ -16,6 +16,9 @@
 ##
 
 [Defines]
+!ifdef CONTINUOUS_INTEGRATION
+  DEFINE AGILE_DXE_USE_ONECRYPTO = TRUE
+!endif
   PLATFORM_NAME                  = FmpDevicePkg
   PLATFORM_GUID                  = 0af3d540-27c6-11e8-828b-f8597177a00a
   PLATFORM_VERSION               = 0.1
@@ -91,7 +94,10 @@
   FmpDevicePkg/Library/FmpDependencyCheckLib/FmpDependencyCheckLib.inf
   FmpDevicePkg/Library/FmpDependencyCheckLibNull/FmpDependencyCheckLibNull.inf
   FmpDevicePkg/Library/FmpDependencyDeviceLibNull/FmpDependencyDeviceLibNull.inf
-  FmpDevicePkg/FmpDxe/FmpDxeLib.inf
+  FmpDevicePkg/FmpDxe/FmpDxeLib.inf {
+    <LibraryClasses>
+!include CryptoPkg/AgileCryptDxe.dsc.inc
+  }
 
   #
   # Modules
@@ -118,6 +124,7 @@
     <PcdsPatchableInModule>
       gFmpDevicePkgTokenSpaceGuid.PcdFmpDeviceImageTypeIdGuid|{GUID("$(SYSTEM_FMP_ESRT_GUID)")}
     <LibraryClasses>
+!include CryptoPkg/AgileCryptDxe.dsc.inc
       #
       # Use CapsuleUpdatePolicyLib that calls the Capsule Update Policy Protocol.
       # Depends on the CapsuleUpdatePolicyDxe module to produce the protocol.
@@ -156,6 +163,7 @@
     <PcdsPatchableInModule>
       gFmpDevicePkgTokenSpaceGuid.PcdFmpDeviceImageTypeIdGuid|{GUID("$(DEVICE_FMP_ESRT_GUID)")}
     <LibraryClasses>
+!include CryptoPkg/AgileCryptDxe.dsc.inc
       #
       # Directly use a platform specific CapsuleUpdatePolicyLib instance.
       # Only works for FmpDxe modules that are build from sources and included

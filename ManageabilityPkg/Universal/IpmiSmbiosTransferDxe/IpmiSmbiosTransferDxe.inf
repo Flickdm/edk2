@@ -22,7 +22,7 @@
   IpmiSmbiosTransferDxe.c
 
 [LibraryClasses]
-  BaseCryptLib
+  AgileCryptLib
   BaseMemoryLib
   DebugLib
   MemoryAllocationLib
@@ -44,6 +44,7 @@
   gManageabilityPkgTokenSpaceGuid.PcdSendSmbiosOnChanged
 
 [Guids]
+  gEfiHashAlgorithmSha256Guid  ## CONSUMES
   gEfiSmbios3TableGuid                    ## CONSUMES ## SystemTable
   gEfiEventReadyToBootGuid                ## CONSUMES ## Event
   gManageabilityVariableGuid              ## CONSUMES ## Variable

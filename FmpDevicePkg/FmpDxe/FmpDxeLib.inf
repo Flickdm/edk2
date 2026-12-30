@@ -41,7 +41,7 @@
   MemoryAllocationLib
   PrintLib
   UefiLib
-  BaseCryptLib
+  AgileCryptLib
   FmpAuthenticationLib
   FmpDeviceLib
   FmpPayloadHeaderLib
@@ -51,6 +51,7 @@
   FmpDependencyDeviceLib
 
 [Guids]
+  gEfiHashAlgorithmSha256Guid  ## CONSUMES
   gEfiEndOfDxeEventGroupGuid
 
 [Protocols]
